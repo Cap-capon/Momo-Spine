@@ -1,6 +1,6 @@
 # Momo-Spine
 
-**Deutsch** · [English](#english)
+**Deutsch** · [English](#english) — English version below
 
 Momo-Spine ist das Rückenmark (englisch *spine*) von Momo, einem zweibeinigen Roboter auf Basis von
 [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini): das Programm auf dem Raspberry Pi Zero 2 W im Rumpf.
@@ -197,14 +197,25 @@ the program on the Raspberry Pi Zero 2 W in the body. It makes Momo walk, keeps 
 Jetson, and talks to the brain ([Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard)) over UART in JSON lines.
 Code comments and file names are German (*Rückenmark* = spinal cord). Full project description below under “The Momo project”.
 
-**What you get:** the spine program for a Raspberry Pi Zero 2 W (legs, neck, balance, reflexes, keeps the robot safe if the
-brain hangs), deploy script and systemd unit, a hardware-free mock mode, the interface protocol, and the original's walking
-policy for testing. **Status:** walking is disabled by default; Momo's own walking policy is being trained in Momo-Studio and
-is not included yet.
+### What you get
 
-**Not included:** print files (Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables),
-hardware (every purchased part with shop link and price is in the parts list, Repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), Ordner `anleitung/`), support or warranty. Momo is a hobby and
-research project; the software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
+- **The spine program:** runs on a Raspberry Pi Zero 2 W in the body, controls legs and neck, keeps balance and triggers
+  reflexes, even if the brain hangs.
+- **Setup from a Mac** with one script, systemd unit for autostart, mock mode to try it without hardware.
+- **Interface protocol** between brain, spine and face.
+- **The original's walking policy** (Open Duck Mini v2) for testing.
+
+Requirements: Raspberry Pi Zero 2 W(H), Adafruit BNO055, foot switches, INA226, Feetech servos on the bus adapter and the
+[Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime). Code comments are German.
+
+**Status:** walking is disabled by default. Momo is heavier than the original; Momo's own walking policy is being trained in
+[Momo-Studio](https://github.com/Cap-capon/Momo-Studio) and is not included yet.
+
+### Not included
+
+- **Print files:** Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables.
+- **Hardware:** every purchased part with shop link and price is in the parts list (repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), folder `anleitung/`).
+- **Support and warranty:** Momo is a hobby and research project. The software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
 
 **Contents:** `rueckenmark.py` (control, reflexes, battery, head, link to the Jetson, policy step, hardware-free mock mode),
 `rueckenmark.json` (settings), `duck_config.json` (original runtime config), `momo-rueckenmark.service` (systemd unit),

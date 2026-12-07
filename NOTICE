@@ -1,0 +1,5 @@
+Momo-Spine – Koreva eG / elbe3D, Steffen Huntscha, 2026. Apache License 2.0.
+
+Based on Open Duck Mini v2 (https://github.com/apirrone/Open_Duck_Mini) and Open_Duck_Mini_Runtime
+(https://github.com/apirrone/Open_Duck_Mini_Runtime) by Antoine Pirrone, Apache License 2.0.
+modelle/BEST_WALK_ONNX_2.onnx: walking policy from Open Duck Mini v2, unchanged, Apache License 2.0.

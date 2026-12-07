@@ -1,0 +1,18 @@
+# Momo Vitalwerte des Rückenmarks (Wärme, Prozessor, Speicher, Unterspannung) für den Jetson: http://<Pi>:8081/vital.json
+# Installiert von rueckenmark_einrichten.sh (05.12.2026). Nur Grundwerte (vital.py --dienst: ohne Prozesse, Dienste, Netz).
+# Läuft mit niedriger Priorität, damit die Lauf-Policy (momo-rueckenmark, Nice -5) Vorrang hat.
+[Unit]
+Description=Momo Vitalwerte Rückenmark (vital.py --dienst 8081)
+After=network-online.target
+
+[Service]
+Type=simple
+User=momo
+WorkingDirectory=/home/momo/momo/rueckenmark
+ExecStart=/usr/bin/python3 -u /home/momo/momo/rueckenmark/vital.py --dienst 8081
+Restart=always
+RestartSec=5
+Nice=15
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# Momo Rückenmark: startet beim Einschalten, startet nach einem Absturz neu. Installiert von rueckenmark_einrichten.sh.
+[Unit]
+Description=Momo Rückenmark (Laufen, Reflexe, Leitung zum Jetson)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=momo
+WorkingDirectory=/home/momo/momo/rueckenmark
+ExecStart=/home/momo/duck-venv/bin/python -u /home/momo/momo/rueckenmark/rueckenmark.py
+Restart=always
+RestartSec=2
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

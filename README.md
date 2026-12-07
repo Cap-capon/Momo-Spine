@@ -8,6 +8,26 @@ Es lässt Momo laufen, hält das Gleichgewicht und löst Reflexe aus, ohne den J
 ([Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard)) spricht es über eine UART-Leitung in JSON-Zeilen.
 Die komplette Projektbeschreibung steht unten unter „Das Projekt Momo“.
 
+## Was du bekommst
+
+- **Das Programm für das Rückenmark:** Es läuft auf einem Raspberry Pi Zero 2 W im Rumpf, steuert Beine und Hals, hält das
+  Gleichgewicht und löst Reflexe aus, auch wenn das Gehirn hängt.
+- **Einrichtung vom Mac** mit einem Skript, Systemdienst für den Autostart, Attrappe zum Ausprobieren ohne Hardware.
+- **Schnittstellen-Protokoll** zwischen Gehirn, Rückenmark und Gesicht.
+- **Die Laufpolicy des Originals** (Open Duck Mini v2) zum Testen.
+
+Voraussetzungen: Raspberry Pi Zero 2 W(H), Adafruit BNO055, Fußschalter, INA226, Feetech-Servos am Bus-Adapter und die
+[Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime). Code-Kommentare sind Deutsch.
+
+**Stand:** Laufen ist ab Werk aus. Momo ist schwerer als das Original; eine eigene Laufpolicy für Momo entsteht in
+[Momo-Studio](https://github.com/Cap-capon/Momo-Studio) und ist noch nicht dabei.
+
+## Was nicht dabei ist
+
+- **Druckdateien:** Bambu-Studio-Projekte und STL gibt es in der Momo Community Edition auf MakerWorld und Printables.
+- **Hardware:** Alle Kaufteile stehen mit Shop-Link und Preis in der Teileliste (Repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), Ordner `anleitung/`).
+- **Support und Garantie:** Momo ist ein Hobby- und Forschungsprojekt. Die Software wird so weitergegeben, wie sie ist (Apache 2.0, ohne Gewährleistung). Fragen und Fehler gern als Issue.
+
 ## Was drin ist
 
 | Datei | Inhalt |
@@ -72,10 +92,10 @@ Die Druckdateien (Bambu-Studio-Projekte, STL) liegen in der Momo Community Editi
 
 Momo ist ein laufendes Projekt, kein fertiger Bausatz.
 
-- Gebaut und in Betrieb: Kopf mit Gesicht, Kamera und Mikrofonen, Rumpf, Hals, Gehirn-Software mit Dashboard.
-- Beine: aufgebaut, noch nicht angeschlossen.
-- Laufen: Die Policy wird im digitalen Zwilling trainiert (Repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)), am Roboter läuft Momo noch nicht.
-- Arme und Antennen: konstruiert, noch nicht angeschlossen.
+- Komplett zusammengebaut: Beine, Rumpf, Hals, Kopf mit Gesicht, Kamera und Mikrofonen, Antennen, zwei Arme mit Greifern.
+- In Betrieb: Gehirn-Software mit Dashboard (Hören, Sprechen, Sehen, Gedächtnis), Gesicht, Rückenmark.
+- Laufen: Die Laufpolicy für Momo wird im digitalen Zwilling trainiert (Repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)). Am Roboter läuft Momo noch nicht; die Gelenke werden gerade eingerichtet.
+- Greifen: mechanisch fertig, Software folgt.
 - Studio und Training werden laufend weiterentwickelt; die Repositories werden aus dem Projekt neu erzeugt.
 
 ### Aufbau
@@ -177,6 +197,15 @@ the program on the Raspberry Pi Zero 2 W in the body. It makes Momo walk, keeps 
 Jetson, and talks to the brain ([Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard)) over UART in JSON lines.
 Code comments and file names are German (*Rückenmark* = spinal cord). Full project description below under “The Momo project”.
 
+**What you get:** the spine program for a Raspberry Pi Zero 2 W (legs, neck, balance, reflexes, keeps the robot safe if the
+brain hangs), deploy script and systemd unit, a hardware-free mock mode, the interface protocol, and the original's walking
+policy for testing. **Status:** walking is disabled by default; Momo's own walking policy is being trained in Momo-Studio and
+is not included yet.
+
+**Not included:** print files (Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables),
+hardware (every purchased part with shop link and price is in the parts list, Repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), Ordner `anleitung/`), support or warranty. Momo is a hobby and
+research project; the software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
+
 **Contents:** `rueckenmark.py` (control, reflexes, battery, head, link to the Jetson, policy step, hardware-free mock mode),
 `rueckenmark.json` (settings), `duck_config.json` (original runtime config), `momo-rueckenmark.service` (systemd unit),
 `rueckenmark_einrichten.sh` (deploy from a Mac), `modelle/BEST_WALK_ONNX_2.onnx` (walking policy of the original),
@@ -217,10 +246,10 @@ Print files (Bambu Studio projects, STL) are part of the Momo Community Edition 
 
 Momo is a work in progress, not a finished kit.
 
-- Built and running: head with face, camera and microphones, body, neck, brain software with dashboard.
-- Legs: assembled, not yet connected.
-- Walking: the policy is trained in the digital twin (repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)); Momo does not walk on the real robot yet.
-- Arms and antennas: designed, not yet connected.
+- Fully assembled: legs, body, neck, head with face, camera and microphones, antennas, two arms with grippers.
+- Running: brain software with dashboard (listening, speaking, vision, memory), face, spine.
+- Walking: Momo's own walking policy is trained in the digital twin (repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)). Momo does not walk on the real robot yet; the joints are being calibrated.
+- Grasping: mechanics done, software to follow.
 - Studio and training are under active development; the repositories are regenerated from the project.
 
 ### Architecture

@@ -1,6 +1,6 @@
 # Momo-Spine
 
-**Deutsch** · [English](#english) — English version below
+**Deutsch** · [English](#english) (English version below)
 
 Momo-Spine ist das Rückenmark (englisch *spine*) von Momo, einem zweibeinigen Roboter auf Basis von
 [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini): das Programm auf dem Raspberry Pi Zero 2 W im Rumpf.
@@ -24,7 +24,7 @@ Voraussetzungen: Raspberry Pi Zero 2 W(H), Adafruit BNO055, Fußschalter, INA226
 
 ## Was nicht dabei ist
 
-- **Druckdateien:** Bambu-Studio-Projekte und STL gibt es in der Momo Community Edition auf MakerWorld und Printables.
+- **Druckdateien:** STL, Bambu-Studio-Projekte und STEP liegen in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) und auf MakerWorld (Link folgt).
 - **Hardware:** Alle Kaufteile stehen mit Shop-Link und Preis in der Teileliste (Repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), Ordner `anleitung/`).
 - **Support und Garantie:** Momo ist ein Hobby- und Forschungsprojekt. Die Software wird so weitergegeben, wie sie ist (Apache 2.0, ohne Gewährleistung). Fragen und Fehler gern als Issue.
 
@@ -71,10 +71,10 @@ Apache 2.0 (`LICENSE`). Die Laufpolicy und die Runtime stammen aus Open Duck Min
 
 ## Das Projekt Momo
 
-![Momo im CAD, vorne](bilder/momo_vorn.png)
+![Momo im CAD, vorne](bilder/01_robot_front.jpg)
 
 Momo ist ein etwa 49 cm großer, zweibeiniger Roboter auf Basis von [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini)
-von Antoine Pirrone. Beine und Laufalgorithmus stammen vom Original. Dazu kommen zwei Arme mit Greifern, ein Würfelkopf mit
+von Antoine Pirrone. Die Beine stammen vom Original. Dazu kommen zwei Arme mit Greifern, ein Würfelkopf mit
 5″-Touchdisplay als Gesicht, Kamera, Mikrofone, Lautsprecher, zwei bewegliche Antennen und ein Rucksack für ein NVIDIA Jetson.
 Hören, Verstehen, Sprechen, Sehen und Gedächtnis laufen auf dem Roboter, ohne Cloud.
 
@@ -85,8 +85,22 @@ Hören, Verstehen, Sprechen, Sehen und Gedächtnis laufen auf dem Roboter, ohne 
 | [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard) | Gehirn-Software für den Jetson mit dem Dashboard im Browser, Inbetriebnahme, Firmware, Prüfsuite, Anleitungen und Teileliste |
 | [Momo-Studio](https://github.com/Cap-capon/Momo-Studio) | Digitaler Zwilling: Momo als MuJoCo-Modell, Studio im Browser, Training der Laufpolicy |
 | [Momo-Spine](https://github.com/Cap-capon/Momo-Spine) | Rückenmark auf dem Raspberry Pi: Laufen, Gleichgewicht, Reflexe, Leitung zum Jetson |
+| [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) | Druckdateien: STL, Bambu-Studio-Projekte und STEP-Dateien |
 
-Die Druckdateien (Bambu-Studio-Projekte, STL) liegen in der Momo Community Edition auf MakerWorld und Printables.
+Die Druckdateien liegen auch auf MakerWorld (Link folgt).
+
+### Videos
+
+<p align="center">
+  <a href="https://youtu.be/IfxdehQvkIY"><img src="bilder/video_laufen_lernen.jpg" alt="Video: My robot learns to walk in Unreal Engine first" width="70%"></a>
+</p>
+<p align="center">
+  <a href="https://youtube.com/shorts/BzE-x8MvPJA"><img src="bilder/short_fusion.jpg" alt="Short: From sketch to real robot" width="22%"></a>
+  <a href="https://youtube.com/shorts/3jip40DY8Pk"><img src="bilder/short_hinfallen.jpg" alt="Short: Falling doesn't count in Unreal Engine" width="22%"></a>
+  <a href="https://youtube.com/shorts/EisUNX_PUuY"><img src="bilder/short_arme.jpg" alt="Short: My robot thinks he has no arms" width="22%"></a>
+</p>
+
+Bauen und Training: [BRAINCRAFT X](https://www.youtube.com/@BRAINCRAFT-X). Momos eigener Kanal: [Momo-Robot](https://www.youtube.com/@Momo-Robot).
 
 ### Stand
 
@@ -97,6 +111,26 @@ Momo ist ein laufendes Projekt, kein fertiger Bausatz.
 - Laufen: Die Laufpolicy für Momo wird im digitalen Zwilling trainiert (Repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)). Am Roboter läuft Momo noch nicht; die Gelenke werden gerade eingerichtet.
 - Greifen: mechanisch fertig, Software folgt.
 - Studio und Training werden laufend weiterentwickelt; die Repositories werden aus dem Projekt neu erzeugt.
+
+### Warum er so gebaut ist und wo er schwächelt
+
+Der Akku ist nach wie vor das schwächste Glied. Geplant waren zuerst zwei Packs im Bauch mit zusammen 97 Wh. Reingepasst hat am Ende
+ein einziges 3S-Pack aus drei Molicel M65A, rund 70 Wh, direkt hinter der Front. Etwas Besseres bekommen wir dort nicht unter. Eine
+vierte Zelle in Reihe geht nicht, weil die Servos nur 12,6 V vertragen. Die Laufzeit ist eine Rechnung vom Oktober, ein bis zwei
+Stunden, je nachdem, wie viel er sich bewegt. Gemessen ist sie noch nicht, und auch nicht, wie weit die Spannung einbricht, wenn alle
+Beinservos gleichzeitig ziehen. Zum Wechseln schraubt man die Front ab. Eine Akkuklappe gibt es nicht, weil Klappen bei Stürzen aufgehen.
+
+Der Not-Aus schaltet alles ab, auch den Jetson. Schöner wäre es, nur die Motoren zu trennen, aber für Relais und zusätzliche Kabel war
+kein Platz. Wenn es geht, den Jetson vorher herunterfahren.
+
+Momo wiegt etwa 4,7 kg, das Original 2,1 kg. Die 12-V-Servos sind stärker (laut Datenblatt 30 statt 19,5 kg·cm), das gleicht es aber
+nicht ganz aus. Der Laufalgorithmus des Originals ist für einen viel leichteren Roboter trainiert, deshalb braucht Momo einen eigenen.
+
+Kopf und Hals wiegen mit Kabeln 1,3 kg, und der erste Hals-Bügel ist gebrochen. Version 5 ist kräftiger und lässt den Kabeln mehr Platz.
+Die Halter für die Elektronik sind aus PETG-GF und nicht aus PETG-CF, weil Kohlefaser leitet.
+
+Angefangen hat Momo mit einem Orin Nano mit 8 GB. Sprache, Sehen und Sprachmodell gleichzeitig waren dafür zu viel, jetzt ist es ein
+Orin NX mit 16 GB. Das Laufen liegt auf einem eigenen Raspberry Pi, damit ein Absturz der KI nie bei den Beinen ankommt.
 
 ### Aufbau
 
@@ -137,7 +171,7 @@ Momo ist ein laufendes Projekt, kein fertiger Bausatz.
 - **Hals**: verstärkter Hals-Bügel für Köpfe über 1 kg, Kabelkanal zum Kopf.
 - **Sicherheit**: Not-Aus im Rücken, Strommessung, getrennte Sicherungen je Abgang.
 
-![Momo von hinten: Rucksack für das Jetson, Arme mit Greifern](bilder/momo_hinten.png)
+![Momo von hinten: Rucksack für das Jetson, Arme mit Greifern](bilder/02_robot_back.jpg)
 
 ### Hardware (Hauptteile)
 
@@ -165,6 +199,12 @@ Ordner [`anleitung/`](https://github.com/Cap-capon/Momo-Dashboard/tree/main/anle
 | `Momo_Teileliste_DE-EN.pdf` / `.csv` | alle Kaufteile, Deutsch und Englisch |
 
 Der Kabelplan ist der des ersten Momo und als Beispiel gedacht.
+
+### Mitmachen
+
+Fehler gefunden, ein Teil passt nicht oder ein Schritt in der Anleitung ist unverständlich? Mach ein Issue im passenden Repo auf. Pull
+Requests sind auch willkommen, und manches lässt sich ohne Roboter ausprobieren. Am meisten Hilfe brauchen wir beim Akku und beim
+Laufen auf dem echten Roboter. Wie es abläuft, steht in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Datenschutz
 
@@ -213,7 +253,7 @@ Requirements: Raspberry Pi Zero 2 W(H), Adafruit BNO055, foot switches, INA226, 
 
 ### Not included
 
-- **Print files:** Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables.
+- **Print files:** STL, Bambu Studio projects and STEP files are in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) and on MakerWorld (link follows).
 - **Hardware:** every purchased part with shop link and price is in the parts list (repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), folder `anleitung/`).
 - **Support and warranty:** Momo is a hobby and research project. The software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
 
@@ -239,7 +279,7 @@ power-on with legs.
 ## The Momo project
 
 Momo is a bipedal robot, about 49 cm tall, based on [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini) by Antoine Pirrone.
-Legs and walking policy come from the original. Added: two arms with grippers, a cube head with a 5″ touch display as face, camera,
+The legs come from the original. Added: two arms with grippers, a cube head with a 5″ touch display as face, camera,
 microphones, speakers, two moving antennas and a backpack for an NVIDIA Jetson. Listening, understanding, speaking, vision and memory
 run on the robot, without cloud.
 
@@ -250,8 +290,22 @@ run on the robot, without cloud.
 | [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard) | Brain software for the Jetson with the browser dashboard, bring-up, firmware, test suite, build guides and parts list |
 | [Momo-Studio](https://github.com/Cap-capon/Momo-Studio) | Digital twin: Momo as a MuJoCo model, browser studio, walking-policy training |
 | [Momo-Spine](https://github.com/Cap-capon/Momo-Spine) | Spinal cord on the Raspberry Pi: walking, balance, reflexes, link to the Jetson |
+| [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) | Print files: STL, Bambu Studio projects and STEP files |
 
-Print files (Bambu Studio projects, STL) are part of the Momo Community Edition on MakerWorld and Printables.
+The print files are also on MakerWorld (link follows).
+
+### Videos
+
+<p align="center">
+  <a href="https://youtu.be/IfxdehQvkIY"><img src="bilder/video_laufen_lernen.jpg" alt="Video: My robot learns to walk in Unreal Engine first" width="70%"></a>
+</p>
+<p align="center">
+  <a href="https://youtube.com/shorts/BzE-x8MvPJA"><img src="bilder/short_fusion.jpg" alt="Short: From sketch to real robot" width="22%"></a>
+  <a href="https://youtube.com/shorts/3jip40DY8Pk"><img src="bilder/short_hinfallen.jpg" alt="Short: Falling doesn't count in Unreal Engine" width="22%"></a>
+  <a href="https://youtube.com/shorts/EisUNX_PUuY"><img src="bilder/short_arme.jpg" alt="Short: My robot thinks he has no arms" width="22%"></a>
+</p>
+
+Building and training: [BRAINCRAFT X](https://www.youtube.com/@BRAINCRAFT-X). Momo's own channel: [Momo-Robot](https://www.youtube.com/@Momo-Robot).
 
 ### Status
 
@@ -262,6 +316,26 @@ Momo is a work in progress, not a finished kit.
 - Walking: Momo's own walking policy is trained in the digital twin (repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)). Momo does not walk on the real robot yet; the joints are being calibrated.
 - Grasping: mechanics done, software to follow.
 - Studio and training are under active development; the repositories are regenerated from the project.
+
+### Why it is built this way, and where it is weak
+
+The battery is the weakest part of Momo. The first plan had two packs in the belly with 97 Wh together. What fits now is a single
+3S pack with three Molicel M65A cells, about 70 Wh, right behind the front. There is no room for anything better in there. A fourth
+cell in series is out because the servos only take 12.6 V. The runtime is a calculation from October, between one and two hours
+depending on how much he moves. It has not been measured yet, and neither has the voltage drop when all leg servos pull at once.
+To swap the pack you unscrew the front. There is no battery door, because doors open when a robot falls over.
+
+The e-stop cuts everything, including the Jetson. Cutting only the motors would be nicer, but the relay and the extra wiring did not
+fit. Shut the Jetson down first if you can.
+
+Momo weighs about 4.7 kg, the original 2.1 kg. The 12 V servos are stronger (30 instead of 19.5 kg·cm by the datasheet), which does
+not make up for all of it. The original walking policy was trained for a much lighter robot, so Momo needs his own.
+
+Head and neck with their cables come to 1.3 kg, and the first neck bracket broke. Version 5 is thicker and leaves more room for the
+cables. The holders for the electronics are PETG-GF and not PETG-CF, because carbon fibre conducts.
+
+The Jetson started as an Orin Nano with 8 GB. Speech, vision and a language model at the same time were too much for that, so it is
+an Orin NX with 16 GB now. Walking runs on a separate Raspberry Pi, so a crash of the AI never reaches the legs.
 
 ### Architecture
 
@@ -298,6 +372,12 @@ Mini560 5 V step-downs, bearings 6804ZZ, 6805ZZ, 6802ZZ, 623ZZ, 6701ZZ. Full lis
 Folder [`anleitung/`](https://github.com/Cap-capon/Momo-Dashboard/tree/main/anleitung): 
 Assembly guide in English and German (38 steps with CAD images, screws, inserts, tools and connections per step, checks before the
 first power-on). The full build and wiring book is German only; its wiring plan is that of the first Momo and meant as an example.
+
+### Contribute
+
+Found a bug, a part that does not fit or a step in the guide nobody understands? Open an issue in the matching repo. Pull requests are
+welcome too, and some things can be tried without a robot. Where we could use help most: the battery, and walking on the real robot.
+How it works is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Privacy
 

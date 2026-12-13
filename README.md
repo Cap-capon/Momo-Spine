@@ -24,7 +24,7 @@ Voraussetzungen: Raspberry Pi Zero 2 W(H), Adafruit BNO055, Fußschalter, INA226
 
 ## Was nicht dabei ist
 
-- **Druckdateien:** STL, Bambu-Studio-Projekte und STEP liegen in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) und auf MakerWorld (Link folgt).
+- **Druckdateien:** STL, Bambu-Studio-Projekte und STEP liegen in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) und auf MakerWorld ([Link](https://makerworld.com/de/models/3805812)).
 - **Hardware:** Alle Kaufteile stehen mit Shop-Link und Preis in der Teileliste (Repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), Ordner `anleitung/`).
 - **Support und Garantie:** Momo ist ein Hobby- und Forschungsprojekt. Die Software wird so weitergegeben, wie sie ist (Apache 2.0, ohne Gewährleistung). Fragen und Fehler gern als Issue.
 
@@ -87,12 +87,16 @@ Hören, Verstehen, Sprechen, Sehen und Gedächtnis laufen auf dem Roboter, ohne 
 | [Momo-Spine](https://github.com/Cap-capon/Momo-Spine) | Rückenmark auf dem Raspberry Pi: Laufen, Gleichgewicht, Reflexe, Leitung zum Jetson |
 | [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) | Druckdateien: STL, Bambu-Studio-Projekte und STEP-Dateien |
 
-Die Druckdateien liegen auch auf MakerWorld (Link folgt).
+Die Druckdateien liegen auch auf MakerWorld ([Link](https://makerworld.com/de/models/3805812)).
 
 ### Videos
 
 <p align="center">
   <a href="https://youtu.be/IfxdehQvkIY"><img src="bilder/video_laufen_lernen.jpg" alt="Video: My robot learns to walk in Unreal Engine first" width="70%"></a>
+</p>
+<p align="center">
+  <a href="https://youtu.be/sEM6cMlf3gU"><img src="bilder/video_training.jpg" alt="Video: My robot fell 176 times in one night, this is how he learns to walk" width="45%"></a>
+  <a href="https://youtu.be/ZptQTxMdi90"><img src="bilder/video_trainingsraum.jpg" alt="Video: 3 centimeters are too high for my robot, now he has a training room" width="45%"></a>
 </p>
 <p align="center">
   <a href="https://youtube.com/shorts/BzE-x8MvPJA"><img src="bilder/short_fusion.jpg" alt="Short: From sketch to real robot" width="22%"></a>
@@ -253,7 +257,7 @@ Requirements: Raspberry Pi Zero 2 W(H), Adafruit BNO055, foot switches, INA226, 
 
 ### Not included
 
-- **Print files:** STL, Bambu Studio projects and STEP files are in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) and on MakerWorld (link follows).
+- **Print files:** STL, Bambu Studio projects and STEP files are in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) and on MakerWorld ([link](https://makerworld.com/de/models/3805812)).
 - **Hardware:** every purchased part with shop link and price is in the parts list (repo [Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard), folder `anleitung/`).
 - **Support and warranty:** Momo is a hobby and research project. The software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
 
@@ -292,12 +296,16 @@ run on the robot, without cloud.
 | [Momo-Spine](https://github.com/Cap-capon/Momo-Spine) | Spinal cord on the Raspberry Pi: walking, balance, reflexes, link to the Jetson |
 | [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) | Print files: STL, Bambu Studio projects and STEP files |
 
-The print files are also on MakerWorld (link follows).
+The print files are also on MakerWorld ([link](https://makerworld.com/de/models/3805812)).
 
 ### Videos
 
 <p align="center">
   <a href="https://youtu.be/IfxdehQvkIY"><img src="bilder/video_laufen_lernen.jpg" alt="Video: My robot learns to walk in Unreal Engine first" width="70%"></a>
+</p>
+<p align="center">
+  <a href="https://youtu.be/sEM6cMlf3gU"><img src="bilder/video_training.jpg" alt="Video: My robot fell 176 times in one night, this is how he learns to walk" width="45%"></a>
+  <a href="https://youtu.be/ZptQTxMdi90"><img src="bilder/video_trainingsraum.jpg" alt="Video: 3 centimeters are too high for my robot, now he has a training room" width="45%"></a>
 </p>
 <p align="center">
   <a href="https://youtube.com/shorts/BzE-x8MvPJA"><img src="bilder/short_fusion.jpg" alt="Short: From sketch to real robot" width="22%"></a>

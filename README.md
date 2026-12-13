@@ -104,6 +104,8 @@ Die Druckdateien liegen auch auf MakerWorld ([Link](https://makerworld.com/de/mo
   <a href="https://youtube.com/shorts/EisUNX_PUuY"><img src="bilder/short_arme.jpg" alt="Short: My robot thinks he has no arms" width="22%"></a>
 </p>
 
+Alle Videos der Reihe: [Playlist „Momo: Mein Roboter lernt laufen“](https://www.youtube.com/playlist?list=PLMTWflSGlIiM).
+
 Bauen und Training: [BRAINCRAFT X](https://www.youtube.com/@BRAINCRAFT-X). Momos eigener Kanal: [Momo-Robot](https://www.youtube.com/@Momo-Robot).
 
 ### Stand
@@ -312,6 +314,8 @@ The print files are also on MakerWorld ([link](https://makerworld.com/de/models/
   <a href="https://youtube.com/shorts/3jip40DY8Pk"><img src="bilder/short_hinfallen.jpg" alt="Short: Falling doesn't count in Unreal Engine" width="22%"></a>
   <a href="https://youtube.com/shorts/EisUNX_PUuY"><img src="bilder/short_arme.jpg" alt="Short: My robot thinks he has no arms" width="22%"></a>
 </p>
+
+All videos of the series: [playlist](https://www.youtube.com/playlist?list=PLMTWflSGlIiM) (German, with English subtitles).
 
 Building and training: [BRAINCRAFT X](https://www.youtube.com/@BRAINCRAFT-X). Momo's own channel: [Momo-Robot](https://www.youtube.com/@Momo-Robot).
 

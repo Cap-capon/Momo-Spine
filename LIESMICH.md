@@ -1,6 +1,6 @@
 # Rückenmark (Pi Zero 2 W)
 
-Stand 05.12.2026 (1.2.0). Programm für den Raspberry Pi im Rumpf: Laufen mit der Policy des Originals, Reflexe ohne den Jetson,
+Stand 12.12.2026 (1.3.6). Programm für den Raspberry Pi im Rumpf: Laufen mit der Policy knie31d 7,2M (`momo_v1_knie31d_7M2.onnx`), Reflexe ohne den Jetson,
 Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `docs/Schnittstellen_Protokoll.md`).
 
 | Datei | Inhalt |
@@ -8,9 +8,12 @@ Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `doc
 | `rueckenmark.py` | das Programm (Steuerung, Reflexe, Akku, Kopf, Leitung, Laufschritt, echte Teile, Attrappe) |
 | `gelenke.py` | Gelenk-Datei `momo_gelenke.json` lesen und prüfen, Grenzen, Versätze (gleiches Modul auf dem Jetson) |
 | `test_gelenke.py` | Prüfung ohne Hardware: `python3 test_gelenke.py` |
+| `test_lage.py` | Prüfung Lagesensor, Einstellungen, Fahrbefehl, Auslauf: `python3 test_lage.py` |
+| `test_ausfall.py` | Prüfung Ausfälle (Bus, Policy, Sensoren, Beenden): `python3 test_ausfall.py` |
 | `rueckenmark.json` | Einstellungen. **Nur hier ändern**, das Einrichtungsskript überschreibt die Fassung auf dem Pi |
 | `duck_config.json` | Konfiguration für die Runtime des Originals (Gelenk-Versätze: MESSEN mit `find_soft_offsets.py`) |
-| `momo-rueckenmark.service` | Systemdienst: startet beim Einschalten, nach Absturz neu |
+| `stromlos.py` | schaltet die Servos ab, wenn das Programm endet, abstürzt oder hängt (ruft der Dienst auf) |
+| `momo-rueckenmark.service` | Systemdienst: startet beim Einschalten, nach Absturz oder Hänger (6 s ohne Takt) neu |
 | `rueckenmark_einrichten.sh` | am Mac: kopiert alles auf den Pi, prüft die Prüfsummen, schaltet den Dienst ein |
 
 ## Voraussetzung auf dem Pi
@@ -35,6 +38,33 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
   gekippt über 50° aus dem Stehen oder Laufen → Servos stromlos (`fall`); liegt beim Einschalten → bleibt stromlos
   (`not_upright`); Akku bis 10 % → nicht laufen. Nach einem Reflex läuft Momo erst wieder, wenn der Jetson einmal etwas
   anderes als `walk` geschickt hat.
+- **Auslauf beim Funkabriss (1.3.1, 12.12.2026):** `herzschlag_auslauf_s` in `rueckenmark.json`, steht auf **2**; 0 = sofort Stehpose wie
+  bisher, höchstens 3. Mit z. B. 2 läuft die Policy nach `heartbeat_lost` mit Fahrbefehl 0 weiter (Glättung und Anfahrrampe gelten
+  dabei nicht), bis `herzschlag_s` + 2 s nach dem letzten Befehl; dann Stehpose und Sperre (`heartbeat_auslauf_ende`,
+  `abgebrochen: true`, wenn ein anderer Reflex früher griff). Alle anderen Reflexe greifen auch im Auslauf sofort. Ein `walk` im
+  Auslauf setzt das Laufen nicht fort, jeder andere Befehl gilt sofort. Nicht im Dashboard einstellbar. Grund: aus der Fahrt kippt
+  Momo im Zwilling beim sofortigen Wechsel in die Stehpose.
+- **Auslauf bei leerem Akku (1.3.5, 12.12.2026):** `akku_auslauf_s` in `rueckenmark.json`, steht auf **2**; 0 = sofort Stehpose wie bisher,
+  höchstens 3. Mit z. B. 2 läuft die Policy ab `laufen_ab_prozent` (10 %) noch 2 s mit Fahrbefehl 0, dann Stehpose und Sperre `akku`
+  (Ereignisse `walk_abgebrochen` mit Grund und `akku_auslauf_ende`). Frei durch einen anderen Befehl als `walk`; solange der Akku leer
+  ist, läuft er trotzdem nicht. STOP-Leitung, `hochgehoben`, Sturz und Ausfälle halten auch dann sofort an. Wird der Akku während eines
+  Auslaufs beim Funkabriss leer, gilt dessen Ende. Nicht im Dashboard einstellbar.
+- **Ausfall beim Laufen (1.3.2, 12.12.2026):** Stehpose mit voller Steifigkeit, Sperre `ausfall`, Ereignis `walk_abgebrochen` mit
+  Grund, wenn die Policy eine Ausnahme wirft, länger als `policy_frist_s` (0,2 s) nicht antwortet, 5 Takte lang kein brauchbares
+  Ziel kommt (NaN, unendlich, Servos nicht lesbar), der Lagesensor 0,2 s nichts Neues liefert oder der Servo-Bus weg ist. Ein
+  einzelner schlechter Takt hält das letzte Ziel. Frei wie nach jedem Reflex: ein anderer Befehl als `walk`. Ist die STOP-Leitung
+  nicht lesbar, gilt sie als aktiv. **Ohne Lagesensor erkennt er keinen Sturz**: kippt er dann, drücken die Servos weiter.
+- **Stromlos (1.3.2):** wird wiederholt, bis es ohne Busfehler durchging. Auch beim Programmstart und beim Beenden
+  (`systemctl stop`, `restart`, Herunterfahren) schaltet er stromlos: **Momo vorher hinlegen oder festhalten, er sackt zusammen.**
+- **Überwachung (1.3.3, 12.12.2026):** systemd bekommt aus jedem Takt ein Lebenszeichen. Bleibt es 6 s aus, beendet es das
+  Programm, `stromlos.py` schaltet die Servos ab und das Programm startet neu. Auch ein Absturz in rustypot beendet es nicht mehr:
+  Bus neu öffnen; steht oder läuft er, halten die Servos weiter (1.3.4), sonst stromlos. Solange `torque_off` gilt, wiederholt er das Abschalten alle 0,5 s (der Bus quittiert es nicht).
+- **Bus und Policy (1.3.3):** Ist der Bus weg, versucht er ihn jede Sekunde. Neu geöffnet heißt zuerst stromlos, außer die Servos
+  hielten ihn gerade. Die Laufpolicy lädt nur stromlos und rechnet dabei einmal zur Probe. Fehlt sie und er steht, meldet er
+  „wird erst stromlos geladen“.
+- **Lagesensor (1.3.3):** Misst er 0,2 bis 0,4 s keine Erdbeschleunigung oder 1 s (Stand: gut 3 s) lang bitgleiche Werte (`lage_gleich_s`), gilt er als
+  ausgefallen. Ohne Lage schaltet er die Servos nicht ein (`not_upright`). Fällt er im Stehen aus, bleibt Momo steif stehen;
+  `lage_weg_stromlos_s` schaltet ihn stattdessen nach dieser Zeit stromlos (Vorgabe `null`, Entscheidung offen).
 - **Laufen ist ab Werk aus** (`laufen_frei: false`): Die Policy des Originals ist für dessen Gewicht trainiert. Freigeben erst
   nach Versuchen auf dem Prüfstand, mit eigener Policy (Training, `06_dev_handoff/06_Training_Sim2Real.md`).
 - Kopf: jede Pose und jede Geste bleibt in den Gelenkgrenzen (`gesten.regelverstoesse`).
@@ -56,6 +86,11 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
   Hals und Kopf wird abgelehnt. Gesten (`gesture`) bewegen den Kopf vom Rückenmark aus nicht mehr.
   **Offen:** Der Jetson schickt die Kopf-Meldung noch nicht (die Leitung zum Rückenmark nutzt im Betrieb heute nur die Seite
   „Gelenke einrichten“). Solange Laufen aus ist (`laufen_frei: false`), wirkt sich das nicht aus.
+
+- **Umgedrehte Bein-Servos (1.3.13, 13.12.2026):** `richtung: −1` in `momo_gelenke.json` gleicht `RichtungIO` am Servo-Bus aus, an genau
+  einer Stelle für Ziele, Winkel und Tempo. Alles darüber (Policy, Grenzen, Stehpose, Rampen) bleibt im Modellwinkel. Erlaubt nur bei
+  Oberschenkel, Knie und Knöchel und nur, wenn die gemessenen Anschläge es belegen (`gelenke.anschlag_passt`). Die Werkstatt spricht
+  mit dem rohen Servo und rechnet die Richtung selbst.
 
 ## Vor dem ersten Einschalten mit Beinen messen
 

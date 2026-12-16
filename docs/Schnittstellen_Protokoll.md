@@ -26,6 +26,12 @@ Warum JSON-Zeilen: lesbar beim Debuggen mit einem seriellen Terminal, leicht zu 
 | `wz` | Drehrate in rad/s |
 | `head` | Kopfpose in rad, wird vom Rückenmark begrenzt und geglättet |
 
+**Kopfstellung** (Rückenmark ab 1.2.0, seit die Kopfservos am Jetson hängen): Der Jetson meldet sie nach jedem Schritt der Kopfregelung, etwa 30-mal je Sekunde, nur solange der Hals Drehmoment hat. Gelenkwinkel in rad, Vorzeichen wie unten bei „Kopf“. Die Policy rechnet damit, gestellt wird nichts. Zählt nicht als Herzschlag.
+
+```json
+{"t":"kopf","ist":{"neck_pitch":0.0,"head_pitch":-0.1745,"head_yaw":0.0,"head_roll":0.0}}
+```
+
 **Kopf-Geste** (vordefinierte Bewegung, läuft im Rückenmark ab):
 
 ```json
@@ -79,6 +85,28 @@ Not-Aus: Es gibt keine Meldung `estop` mehr. Der Not-Aus (XT60-Brücke, `12_Ansc
 | `speichern` | `stehpose_grad`, `rand_grad` | `stand` oder `fehler` |
 
 Eine Zeile bleibt unter 1024 Byte, darum schickt das Dashboard die Gelenke einzeln (`gelenk`) und dann `speichern`.
+
+### Rückenmark 1.3.0 (11.12.2026): Lagesensor, eigene Einstellungen, Zustand
+
+Weitere Werkstatt-Befehle (Dashboard „Lagesensor“ und „Bewegung“). Lesen geht in jedem Modus, Schreiben nur bei `torque_off`.
+
+| op | Felder | Antwort |
+|---|---|---|
+| `lage` | – | `acc`, `gyro`, `euler`, `kalib` [sys, gyro, acc, mag] je 0…3, `achsen`, `datei`, `datei_stand` |
+| `lage_kalib_speichern` | – | Offsets vom Chip nach `imu_calib_data.pkl`; nur wenn gyro, acc, mag = 3 |
+| `lage_kalib_laden` | `werte` {accelerometer, gyroscope, magnetometer: je 3 int16} | schreibt Chip und Datei |
+| `lage_achsen` | `achsen` [x, y, z, x_vz, y_vz, z_vz] | setzt `axis_remap` und `bno055_achsen` in `momo_einstellungen.json` |
+| `einstellungen` | – | `schema`, `vorgabe`, `eigen`, `wirksam`, `fehler`, `neu_starten`, `fw` (Antwort bis etwa 2,5 KB) |
+| `einstellungen_setzen` | `werte` {Schlüssel: Wert oder `{"vorgabe":true}`} | `ok` oder `fehler` (Liste); nichts wird teilweise gespeichert |
+| `neustart` | – | `ok`; das Rückenmark beendet sich nach 0,5 s, systemd startet es neu, danach kommt `ready` |
+| `gesundheit` | – | `takt_soll_hz`, `takt_ist_hz`, `abweichung_ms`, `verspaetet`, `bus_fehler`, `temp`, `fehler`, `modus`, `sperre`, `eigene` |
+
+- **Eigene Einstellungen** liegen in `momo_einstellungen.json` neben `rueckenmark.json` und gelten über ihr. Erlaubt sind nur die
+  Schlüssel aus `eigene_einstellungen.SCHEMA`, jeder mit Grenzen. `laufen_frei` und das Modell lassen sich so nicht setzen.
+  Art `fest` (`action_scale`, `kp`, `kd`, `filter_hz`, `max_motor_rad_s`, `phase_versatz`) wird angezeigt, Setzen wird abgelehnt.
+- **Neues Ereignis** `{"t":"event","name":"picked_up"}` und neue Sperre `hochgehoben`: nur wenn `hochgehoben_halt` an ist und beide
+  Fußschalter mindestens `hochgehoben_s` frei sind. Freigabe wie bei den anderen Sperren (Füße wieder unten, dann ein Befehl ohne `walk`).
+- `stick_glaetten` (1 = aus) und `anfahr_rampe` (0 = aus) glätten `cmd` vor der Policy. Ab Werk ändert sich am Laufen nichts.
 
 ## 2. Gehirn ↔ Ausdruck (USB-Seriell am Kopf-Board über den Hub im Kopf, 921600 Bd)
 

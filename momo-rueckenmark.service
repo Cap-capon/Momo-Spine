@@ -4,12 +4,18 @@ Description=Momo Rückenmark (Laufen, Reflexe, Leitung zum Jetson)
 After=local-fs.target
 
 [Service]
-Type=simple
+# bereit nach dem ersten Takt: vorher laden Sensoren und Laufpolicy, am Pi dauert das etliche Sekunden
+Type=notify
+TimeoutStartSec=120
+# länger als der längste Takt bei stummem Servo-Bus (je Lesen 1 s, fest in rustypot)
+WatchdogSec=6
 User=momo
 WorkingDirectory=/home/momo/momo/rueckenmark
 ExecStart=/home/momo/duck-venv/bin/python -u /home/momo/momo/rueckenmark/rueckenmark.py
 Restart=always
 RestartSec=2
+TimeoutStopSec=5
+ExecStopPost=-/home/momo/duck-venv/bin/python -u /home/momo/momo/rueckenmark/stromlos.py
 Nice=-5
 
 [Install]

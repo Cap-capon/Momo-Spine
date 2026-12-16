@@ -10,8 +10,8 @@ Winkel heißen hier immer „Gelenkgrad“: wie gesten.py GRENZEN und wie die Ru
 0 = Bauplan-Nullhaltung. Zusammenhang mit der Servoposition (0…4095, Mitte 2048):
     servo_grad = (schritte − 2048) · 360/4096
     gelenk_grad = richtung · servo_grad − versatz_grad
-Die Runtime rechnet genauso (Ziel an den Servo = Gelenk + joints_offsets); an den 14 Gelenken des Rückenmarks muss
-richtung deshalb +1 sein. −1 heißt dort: Servo verkehrt eingebaut, das lässt sich nicht in Software ausgleichen.
+Die Runtime kennt nur den Versatz (Ziel an den Servo = Gelenk + joints_offsets). Die Richtung rechnet das Rückenmark am Servo-Bus dazu
+(RichtungIO, ab 1.3.13). An den Beinen gilt −1 nur, wo die gemessenen Anschläge es belegen: ein falsches Vorzeichen träte das Bein zur falschen Seite.
 
 Sicherheit: Die Bauplan-Grenzen (BAUPLAN, gleich gesten.py GRENZEN) sind gesperrt. Was gemessen wird, kann eine Grenze nur
 enger machen, nie weiter. Kopplungsregeln (Hals + Kopf, Antenne/Schulter, …) stehen nicht hier, sondern bleiben im Code
@@ -26,8 +26,9 @@ ART, VERSION = "momo_gelenke", 1
 SCHRITTE_JE_GRAD = 4096 / 360.0
 RAND_GRAD = 5.0             # Abstand der Software-Grenze zum gemessenen Anschlag
 EEPROM_ZUGABE_GRAD = 3.0    # EEPROM-Grenze liegt so weit hinter der Software-Grenze (letzte Schranke), nie hinter dem Anschlag
-VERSATZ_MAX_GRAD = 15.0     # mehr Versatz: Horn sitzt wohl einen Zahn daneben (25 Zähne = 14,4° je Zahn)
-VERSATZ_ZAHN_GRAD = 10.0    # ab hier rät der Assistent, das Horn neu aufzusetzen
+VERSATZ_MAX_GRAD = 45.0     # Versatz in Software statt Horn umsetzen; Grenze nur gegen Messfehler
+UNGEEICHT_RAND_GRAD = 15.0  # ohne Nullstellung: so weit vom Ende des Bereichs bleibt „Bewegen“ weg
+SERVO_RAND_GRAD = 170.0     # Servoziel bleibt so weit von 0/4095 weg, nie über die Stelle, an der der Winkel umspringt
 
 BAUPLAN = {
     "right_hip_yaw":   (10, "beine", "Hüfte drehen rechts", -17, 17),
@@ -66,6 +67,10 @@ SCHRITTE = ("richtung", "null", "grenzen")       # was je Gelenk bestätigt sein
 # Mechanischer Bereich je Gelenk aus dem Modell (09_code/zwilling/ausgabe/modell/momo.xml, joint range, in Gelenkgrad;
 # ). Weiter darf sich kein Gelenk je drehen,
 # auch nicht beim Wackeln im Dashboard. Der Bauplan liegt immer innerhalb (test_gelenke.py prüft beides gegen momo.xml).
+# Mechanische Anschläge bei richtiger Richtung: Flächen im Modell gegeneinander gedreht, am gebauten Momo gemessen.
+# Hüfte drehen und rollen gehen nach beiden Seiten fast gleich weit, dort sagen die Anschläge nichts über die Richtung.
+ANSCHLAG_BAU = {"left_hip_pitch": (-78, 8), "right_hip_pitch": (-12, 78), "left_knee": (-16, 102), "right_knee": (-16, 102),
+                "left_ankle": (-70, 47), "right_ankle": (-70, 47)}
 MODELL_GRAD = {
     "right_hip_yaw": (-30, 30), "right_hip_roll": (-25, 25), "right_hip_pitch": (-30, 70), "right_knee": (-90, 90),
     "right_ankle": (-90, 90), "left_hip_yaw": (-30, 30), "left_hip_roll": (-25, 25), "left_hip_pitch": (-70, 30),
@@ -111,7 +116,18 @@ def speichern(pfad, daten):
 
 
 def _zahl(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    if not isinstance(x, (int, float)) or isinstance(x, bool): return False
+    try: return math.isfinite(x)
+    except OverflowError: return False                 # Ganzzahl jenseits von float, zum Beispiel 400 Stellen
+
+
+def anschlag_passt(n, anschlag):
+    """Passen die von Hand gemessenen Anschläge zur Richtung? True / False (gespiegelt passen sie deutlich besser) / None (nicht zu sagen)."""
+    m = ANSCHLAG_BAU.get(n)
+    if m is None or not (isinstance(anschlag, list) and len(anschlag) == 2 and all(_zahl(x) for x in anschlag)): return None
+    weg = lambda lo, hi: abs(anschlag[0] - lo) + abs(anschlag[1] - hi)
+    so, gespiegelt = weg(*m), weg(-m[1], -m[0])
+    return None if abs(so - gespiegelt) < 10.0 else so < gespiegelt
 
 
 def pruefen(daten, namen=None):
@@ -127,9 +143,16 @@ def pruefen(daten, namen=None):
         if offen: f.append(f"{b[2]}: noch offen: {', '.join(offen)}")
         r = g.get("richtung")
         if r not in (1, -1): f.append(f"{b[2]}: Drehrichtung fehlt")
-        elif n in RUECKENMARK and r != 1: f.append(f"{b[2]}: Servo verkehrt eingebaut (Richtung −1), bitte umbauen")
+        elif n in BEINE and anschlag_passt(n, g.get("anschlag_grad")) is False:
+            f.append(f"{b[2]}: Richtung passt nicht zu den Anschlägen, bitte noch einmal „Bewegen“ und genau hinschauen")
+        elif n in BEINE and r == -1 and not anschlag_passt(n, g.get("anschlag_grad")):
+            f.append(f"{b[2]}: Richtung −1 ist durch die Anschläge nicht belegt, bitte noch einmal „Bewegen“ und genau hinschauen")
+        elif n in ANSCHLAG_BAU and not anschlag_passt(n, g.get("anschlag_grad")):      # auch +1: ohne Messung führe das Knie sonst auf −78° statt +78°
+            f.append(f"{b[2]}: Anschläge fehlen oder sagen nichts über die Richtung, bitte „4 Grenzen“ messen")
         v = g.get("versatz_grad")
         if not _zahl(v) or abs(v) > VERSATZ_MAX_GRAD: f.append(f"{b[2]}: Versatz {v} ungültig (höchstens ±{VERSATZ_MAX_GRAD:g}°)")
+        elif r in (1, -1) and max(abs(b[3] + v), abs(b[4] + v)) > SERVO_RAND_GRAD:
+            f.append(f"{b[2]}: mit {v:g}° Versatz käme der Servo über ±{SERVO_RAND_GRAD:g}° hinaus")
         gr = g.get("grenze_grad")
         if not (isinstance(gr, list) and len(gr) == 2 and all(_zahl(x) for x in gr) and gr[0] < gr[1]):
             f.append(f"{b[2]}: Grenze fehlt"); continue
@@ -198,6 +221,16 @@ def gelenk_aus_servo(n, servo_grad_, daten):
     return (g.get("richtung") or 1) * servo_grad_ - float(g.get("versatz_grad") or 0.0)
 
 
+def richtung_vermutet(n, servo_grad_, daten):
+    """Richtung noch nicht beantwortet, Mitte aber gesetzt: Wo der Servo steht, verrät sie. Steht er
+    außerhalb des Modellbereichs, kann das Gelenk nur andersherum eingebaut sein. Sonst 1 wie bisher."""
+    g = ((daten or {}).get("gelenke") or {}).get(n) or {}
+    if g.get("richtung") in (1, -1): return g["richtung"]
+    if not (g.get("geprueft") or {}).get("null") or n not in MODELL_GRAD: return 1
+    lo, hi, v = *MODELL_GRAD[n], float(g.get("versatz_grad") or 0.0)
+    return -1 if not lo <= servo_grad_ - v <= hi and lo <= -servo_grad_ - v <= hi else 1
+
+
 def servo_aus_gelenk(n, gelenk_grad, daten):
     """Gelenkgrad → Servoposition 0…4095."""
     g = ((daten or {}).get("gelenke") or {}).get(n) or {}
@@ -210,9 +243,7 @@ def versatz_aus_messung(n, servo_grad_, richtung, referenz_grad=0.0):
     → (versatz_grad, hinweis oder None)."""
     v = richtung * servo_grad_ - referenz_grad
     if abs(v) > VERSATZ_MAX_GRAD:
-        return v, f"{BAUPLAN[n][2]}: {v:+.1f}° Versatz ist zu viel. Horn abnehmen und einen Zahn weiter aufsetzen, dann noch einmal."
-    if abs(v) > VERSATZ_ZAHN_GRAD:
-        return v, f"{BAUPLAN[n][2]}: {v:+.1f}° Versatz geht, aber das Horn sitzt wohl fast einen Zahn daneben."
+        return v, f"{BAUPLAN[n][2]}: {v:+.1f}° Versatz ist mehr als ±{VERSATZ_MAX_GRAD:g}°. Steht das Gelenk wirklich wie im Bild? Dann bitte noch einmal."
     return v, None
 
 
@@ -220,10 +251,22 @@ def grenze_aus_anschlag(n, anschlag_unten, anschlag_oben, rand=RAND_GRAD):
     """Von Hand gemessene Anschläge (Gelenkgrad) → (Grenze [unten, oben], Hinweise). Nie weiter als der Bauplan."""
     b = BAUPLAN[n]; h = []
     lo, hi = max(b[3], anschlag_unten + rand), min(b[4], anschlag_oben - rand)
-    if anschlag_unten + rand > b[3] + 0.5: h.append(f"{b[2]}: geht unten nur bis {anschlag_unten:.0f}° (Bauplan {b[3]}°). Klemmt etwas?")
-    if anschlag_oben - rand < b[4] - 0.5: h.append(f"{b[2]}: geht oben nur bis {anschlag_oben:.0f}° (Bauplan {b[4]}°). Klemmt etwas?")
+    if anschlag_unten > b[3] + 0.5: h.append(f"{b[2]}: geht unten nur bis {anschlag_unten:.0f}° (Bauplan {b[3]}°). Klemmt etwas?")
+    if anschlag_oben < b[4] - 0.5: h.append(f"{b[2]}: geht oben nur bis {anschlag_oben:.0f}° (Bauplan {b[4]}°). Klemmt etwas?")
     if hi - lo < 5: h.append(f"{b[2]}: Bereich zu klein ({lo:.0f} … {hi:.0f}°), so kann Momo das Gelenk nicht benutzen.")
     return [round(lo, 1), round(hi, 1)], h
+
+
+def start_bereich(n, daten):
+    """Wo ein Gelenk vor der Probefahrt stehen darf: zwischen den gemessenen Anschlägen (2° Abstand), sonst in der Grenze.
+    Beine stehen gestreckt außerhalb der Lauf-Grenzen, die Probefahrt soll sie von dort hineinholen."""
+    g = ((daten or {}).get("gelenke") or {}).get(n) or {}
+    lo, hi = grenzen_grad(daten, [n])[n]
+    a = g.get("anschlag_grad")
+    if isinstance(a, list) and len(a) == 2 and all(_zahl(x) for x in a) and a[0] < a[1]:
+        mlo, mhi = MODELL_GRAD[n]
+        return max(min(lo, a[0] + 2.0), mlo), min(max(hi, a[1] - 2.0), mhi)
+    return lo - 1.0, hi + 1.0
 
 
 def eeprom_grenzen(n, daten):

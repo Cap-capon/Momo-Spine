@@ -10,21 +10,25 @@ scp() { command scp "${SSH_OPT[@]}" "$@"; }
 mkdir -p "$HOME/.ssh"
 MODELL="$HIER/modelle/BEST_WALK_ONNX_2.onnx"   # GitHub-Paket: Policy liegt daneben
 [ -f "$MODELL" ] || MODELL="$HIER/../../02_assets/3ddruck - Dateien/offizieller Körper/github_docs/BEST_WALK_ONNX_2.onnx"
-DATEIEN=(rueckenmark.py gelenke.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service)   # momo_gelenke.json nie: kommt vom Dashboard
+# Die Policy aus rueckenmark.json („modell“) liegt hier im Ordner; das Original geht als Rückfall immer mit.
+LAUF="$HIER/$(python3 -c 'import json,os,sys; print(os.path.basename(json.load(open(sys.argv[1]))["modell"]))' "$HIER/rueckenmark.json")"
+[ "$(basename "$LAUF")" = "$(basename "$MODELL")" ] && LAUF="$MODELL"
+DATEIEN=(rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service)   # momo_gelenke.json, momo_einstellungen.json, imu_calib_data.pkl nie: kommen vom Dashboard
 VITAL="$HIER/../inbetriebnahme/vital.py"           # dieselbe Datei wie auf dem Jetson; auf dem Pi mit --dienst nur Grundwerte
 cd "$HIER"
 for d in "${DATEIEN[@]}"; do test -f "$d" || { echo "fehlt: $d"; exit 1; }; done
 test -f "$MODELL" || { echo "fehlt: $MODELL"; exit 1; }
+test -f "$LAUF" || { echo "fehlt: $LAUF (modell in rueckenmark.json)"; exit 1; }
 test -f "$VITAL" || { echo "fehlt: $VITAL"; exit 1; }
 echo "=== Kopiere nach $ZIEL"
 ssh "$ZIEL" "mkdir -p ~/momo/rueckenmark ~/momo/modelle"
 scp -q "${DATEIEN[@]}" "$VITAL" "$ZIEL:momo/rueckenmark/"
-scp -q "$MODELL" "$ZIEL:momo/modelle/"
+scp -q "$MODELL" "$LAUF" "$ZIEL:momo/modelle/"
 echo "=== Prüfsummen vergleichen"
-SOLL=$(cd "$HIER" && for d in "${DATEIEN[@]}"; do md5 -q "$d"; done; md5 -q "$VITAL"; md5 -q "$MODELL")
-IST=$(ssh "$ZIEL" 'cd ~/momo/rueckenmark && for d in rueckenmark.py gelenke.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service vital.py; do md5sum "$d" | cut -d" " -f1; done; md5sum ~/momo/modelle/BEST_WALK_ONNX_2.onnx | cut -d" " -f1')
+SOLL=$(cd "$HIER" && for d in "${DATEIEN[@]}"; do md5 -q "$d"; done; md5 -q "$VITAL"; md5 -q "$MODELL"; md5 -q "$LAUF")
+IST=$(ssh "$ZIEL" 'cd ~/momo/rueckenmark && for d in rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service vital.py; do md5sum "$d" | cut -d" " -f1; done; md5sum ~/momo/modelle/BEST_WALK_ONNX_2.onnx | cut -d" " -f1; md5sum ~/momo/modelle/'"$(basename "$LAUF")"' | cut -d" " -f1')
 [ "$SOLL" = "$IST" ] || { echo "Prüfsummen stimmen NICHT überein:"; paste <(echo "$SOLL") <(echo "$IST"); exit 1; }
-echo "    alle $(( ${#DATEIEN[@]} + 2 )) Dateien gleich"
+echo "    alle $(( ${#DATEIEN[@]} + 3 )) Dateien gleich"
 echo "=== Dienst einrichten (fragt das sudo-Passwort)"
 ssh -t "$ZIEL" 'sudo install -m 644 ~/momo/rueckenmark/momo-rueckenmark.service ~/momo/rueckenmark/momo-vital.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable momo-rueckenmark momo-vital && sudo systemctl restart momo-rueckenmark momo-vital && sleep 4 && systemctl --no-pager --lines=12 status momo-rueckenmark && systemctl --no-pager --lines=3 status momo-vital && (curl -s -m 3 http://127.0.0.1:8081/vital.json | head -c 300 || true); echo'
 ssh -O exit "$ZIEL" 2>/dev/null || true

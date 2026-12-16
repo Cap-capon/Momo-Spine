@@ -29,6 +29,7 @@ def gueltig(versatz=None, stehpose=True):
     d = G.leer()
     for n, g in d["gelenke"].items():
         g.update(richtung=1, versatz_grad=(versatz or {}).get(n, 0.0), geprueft={s: True for s in G.SCHRITTE})
+        if n in G.ANSCHLAG_BAU: g["anschlag_grad"] = list(G.ANSCHLAG_BAU[n])
     if stehpose:   # Grundstellung der Runtime v2 in Grad
         d["stehpose_grad"] = {n: math.degrees(v) for n, v in INIT.items()}
     return d
@@ -66,7 +67,7 @@ class Hwi:
     def set_kps(s, kps): s.kps = kps; s.io.set_kps(list(s.joints.values()), kps)
     def set_kds(s, kds): pass
     def set_position_all(s, d): s.io.write_goal_position([s.joints[n] for n in d], [v + s.joints_offsets[n] for n, v in d.items()])
-    def get_present_positions(s): return [s.io.roh[s.joints[n]] - s.joints_offsets[n] for n in s.joints]
+    def get_present_positions(s): return [p - s.joints_offsets[n] for p, n in zip(s.io.read_present_position(list(s.joints.values())), s.joints)]
     def turn_off(s): s.io.disable_torque(list(s.joints.values()))
 
 
@@ -76,6 +77,92 @@ def hardware(k, datei, hwi):
     hw.versucht = {n: 1e18 for n in ("Servo-Bus", "Fußschalter", "STOP-Leitung", "Lagesensor BNO055", "Strommesser INA226", "Laufpolicy")}
     hw.gelenke_laden()
     return hw
+
+
+MOMO = {"left_hip_yaw": (1, -6.59, [-20.9, 19.8]), "left_hip_roll": (1, -7.12, [-10.5, 17.3]), "left_hip_pitch": (1, 10.63, [-79.4, 6.7]),
+        "left_knee": (-1, 3.34, [-14.4, 105.7]), "left_ankle": (-1, -9.32, [-45.9, 70.3]), "right_hip_yaw": (1, -0.7, [-25.1, 21.8]),
+        "right_hip_roll": (1, -0.97, [-30.9, 16.6]), "right_hip_pitch": (1, -2.55, [-14.1, 78.0]), "right_knee": (-1, -11.25, [-17.2, 99.0]),
+        "right_ankle": (1, 4.22, [-67.8, 48.2])}
+
+
+def momo_datei(knoechel_links=1):
+    d = gueltig()
+    for n, (r, v, a) in MOMO.items():
+        if n == "left_ankle" and knoechel_links == 1: r, v, a = 1, -v, [-a[1], -a[0]]
+        d["gelenke"][n].update(richtung=r, versatz_grad=v, anschlag_grad=a, grenze_grad=G.grenze_aus_anschlag(n, *a)[0])
+    d["stehpose_grad"] = {n: max(G.grenzen_grad(d, [n])[n][0], min(G.grenzen_grad(d, [n])[n][1], w)) for n, w in d["stehpose_grad"].items()}
+    return d
+
+
+def umgedreht(G, d3, check):
+    f = G.pruefen(momo_datei(), G.BEINE)
+    check("Momos echte Werte: Knie 13 und 23 mit Richtung −1 gültig", f == [], f)
+    f = G.pruefen(momo_datei(-1), G.BEINE)
+    check("…Knöchel links mit der falschen Antwort: abgelehnt", any("Knöchel links" in x and "passt nicht" in x for x in f), f)
+    for n in G.ANSCHLAG_BAU:                           # jede einzelne falsche Antwort muss auffallen, auch beim Knie „+1“
+        d = momo_datei(); g = d["gelenke"][n]; a = g["anschlag_grad"]
+        g.update(richtung=-g["richtung"], versatz_grad=-g["versatz_grad"], anschlag_grad=[-a[1], -a[0]])
+        check(f"…falsche Richtung fällt auf: {n}", any("passt nicht" in x for x in G.pruefen(dict(d, stehpose_grad=None), [n])))
+    for n in G.ANSCHLAG_BAU:
+        d = momo_datei(); d["gelenke"][n].update(richtung=1, anschlag_grad=None)
+        check(f"…ohne gemessene Anschläge auch mit +1 abgelehnt: {n}", any("Anschläge fehlen" in x for x in G.pruefen(dict(d, stehpose_grad=None), [n])))
+    d = momo_datei(); d["gelenke"]["left_hip_yaw"].update(richtung=-1)
+    check("…Hüfte drehen −1 bleibt abgelehnt (Anschläge beidseitig gleich)", any("nicht belegt" in x for x in G.pruefen(d, ["left_hip_yaw"])))
+
+
+def umgedreht_am_bus(k):
+    """Ganzer Weg bis zum Servo: rechts und links umgedrehte Knie, Rohwinkel wie am gebauten Momo."""
+    print("\nUmgedrehte Knie am Servo-Bus (1.3.13)")
+    tmp = tempfile.mkdtemp(); datei = os.path.join(tmp, "momo_gelenke.json"); d = momo_datei()
+    json.dump(dict(d, stand="t"), open(datei, "w"))
+    def bau(hals):
+        hwi = Hwi(); io = hwi.io
+        hw = R.PiHardware(dict(k, gelenke=datei, hals_am_jetson=hals)); hw.hwi_vorbereiten(hwi); hw.hwi_vorbereiten(hwi)
+        hw.hwi, hw.init_orig = hwi, dict(hwi.init_pos); hw.versucht = {n: 1e18 for n in ("Servo-Bus", "Fußschalter", "STOP-Leitung", "Lagesensor BNO055", "Strommesser INA226", "Laufpolicy")}
+        hw.gelenke_laden(); return hwi, io, hw
+    grad = lambda io, n: math.degrees(io.roh[IDS[n]])
+    for hals in (False, True):
+        hwi, io, hw = bau(hals); art = "Hals am Jetson" if hals else "alle 14 am Pi"
+        check(f"{art}: nur 13 und 23 drehen um, genau eine Schicht", hwi.io.vz == {13: -1, 23: -1} and not isinstance(hwi.io.bus, R.RichtungIO), hwi.io.vz)
+        soll = {n: math.radians((lo + hi) / 2) for n, (lo, hi) in G.grenzen_grad(d, G.RUECKENMARK).items()}
+        hwi.set_position_all(soll)
+        ab = [abs(grad(io, n) - (d["gelenke"][n]["richtung"] * (math.degrees(soll[n]) + d["gelenke"][n]["versatz_grad"]))) for n in G.BEINE]
+        check(f"{art}: Servoziel = Richtung · (Gelenk + Versatz), wie in gelenke.py", max(ab) < 1e-6, ab)
+        zurueck = dict(zip(hwi.joints, hwi.get_present_positions()))
+        check(f"{art}: zurückgelesen steht das Gelenk, wo es hin sollte", max(abs(zurueck[n] - soll[n]) for n in G.BEINE) < 1e-9)
+        for n in ("left_knee", "right_knee"):
+            vorher = grad(io, n); hwi.set_position_all(dict(soll, **{n: soll[n] + math.radians(5)}))
+            check(f"{art}: {n} +5° im Modell = −5° am Servo", abs(grad(io, n) - vorher + 5) < 1e-6, grad(io, n) - vorher)
+        io.read_present_velocity = lambda ids: [1.0 for _ in ids]
+        v = dict(zip(hwi.joints, hwi.io.read_present_velocity(list(hwi.joints.values()))))
+        check(f"{art}: Tempo wechselt mit", all(v[n] == (-1.0 if n.endswith("knee") else 1.0) for n in G.BEINE), v)
+    hwi, io, hw = bau(False)
+    for n in G.BEINE:                                  # alle Beine liegen irgendwo in der Grenze, dann aufstehen
+        lo, hi = G.grenzen_grad(d, [n])[n]; g = d["gelenke"][n]; io.roh[IDS[n]] = math.radians(g["richtung"] * (lo + 0.3 * (hi - lo) + g["versatz_grad"]))
+    start = dict(io.roh); hw.anwenden("stand", (0, 0, 0), (0, 0, 0, 0), 100.0)
+    check("Einschalten: kein Servo ruckt", max(abs(io.roh[i] - start[i]) for i in start) < 1e-6, {i: io.roh[i] - start[i] for i in start})
+    sprung, alt = 0.0, dict(io.roh); raus = []
+    for i in range(1, 700):
+        hw.anwenden("stand", (0, 0, 0), (0, 0, 0, 0), 100.0 + i * 0.02)
+        sprung = max(sprung, max(abs(io.roh[s] - alt[s]) for s in alt)); alt = dict(io.roh)
+        for n in G.BEINE:
+            w = G.gelenk_aus_servo(n, grad(io, n), d); lo, hi = G.grenzen_grad(d, [n])[n]
+            if not lo - 1e-6 <= w <= hi + 1e-6: raus.append((n, round(w, 2)))
+    tempo = max(k.get("einschalt_max_rad_s", 0.5), k["stand_max_rad_s"]) / k["takt_hz"]
+    check("Aufstehen: nie außerhalb der gemessenen Grenzen, nie schneller als erlaubt", not raus and sprung <= tempo + 1e-9, f"{raus[:3]} {sprung} {tempo}")
+    ab = {n: round(G.gelenk_aus_servo(n, grad(io, n), d) - d["stehpose_grad"][n], 3) for n in G.BEINE}
+    check("Stehpose: jedes Bein-Gelenk steht im Modellwinkel der Stehpose", max(map(abs, ab.values())) < 0.1, ab)
+    # Werkstatt spricht mit dem rohen Servo und rechnet die Richtung selbst
+    hwi, io, hw = bau(False); g = d["gelenke"]["left_knee"]; io.roh[23] = math.radians(-(70 + g["versatz_grad"]))
+    a = hw.werkstatt({"op": "lesen"}, 1.0, "torque_off")[0]
+    check("Werkstatt: „lesen“ meldet weiter den rohen Servowinkel", abs(a["servo_grad"]["left_knee"] + 73.34) < 0.01, a["servo_grad"]["left_knee"])
+    a = hw.werkstatt({"op": "anfahren", "gelenk": "left_knee", "ziel_grad": 80, "tempo_grad_s": 10}, 1.0, "torque_off")[0]
+    tief = 0.0; t = 1.0
+    while hw.werk and t < 10: t += 0.02; hw.werkstatt_takt(t); tief = min(tief, grad(io, "left_knee"))
+    check("Werkstatt: Probefahrt 70° → 80° fährt den Servo auf −83,3° und zurück", a["ok"] and abs(tief + 83.34) < 0.3 and abs(grad(io, "left_knee") + 73.34) < 0.3, f"{a} {tief} {grad(io, 'left_knee')}")
+    # Gegenprobe: ohne die Umkehr müsste die Prüfung rot werden
+    hwi, io, hw = bau(False); hwi.io.vz = {}; hwi.set_position_all({n: math.radians(d["stehpose_grad"][n]) for n in G.RUECKENMARK})
+    check("Gegenprobe: ohne Umkehr stünde das Knie falsch", abs(G.gelenk_aus_servo("left_knee", grad(io, "left_knee"), d) - d["stehpose_grad"]["left_knee"]) > 90)
 
 
 def main():
@@ -91,12 +178,23 @@ def main():
     d2 = gueltig(); d2["gelenke"]["right_knee"]["grenze_grad"] = [50, 95]
     check("Grenze weiter als der Bauplan wird abgelehnt", any("weiter als der Bauplan" in f for f in G.pruefen(d2, ["right_knee"])))
     check("…und grenzen_grad hält trotzdem den Bauplan ein", G.grenzen_grad(d2, ["right_knee"])["right_knee"] == (55, 90))
-    d3 = gueltig(); d3["gelenke"]["left_knee"]["richtung"] = -1; d3["gelenke"]["arm_l_1"]["richtung"] = -1
+    d3 = gueltig(); d3["gelenke"]["left_knee"].update(richtung=-1, anschlag_grad=None); d3["gelenke"]["arm_l_1"]["richtung"] = -1
     f3 = G.pruefen(d3)
-    check("Richtung −1 an einem Bein = verkehrt eingebaut, an einem Arm erlaubt",
-          any("verkehrt" in f and "Knie links" in f for f in f3) and not any("Schulter" in f for f in f3), f3)
+    check("Richtung −1 an einem Bein ohne Beleg durch die Anschläge abgelehnt, an einem Arm erlaubt",
+          any("nicht belegt" in f and "Knie links" in f for f in f3) and not any("Schulter" in f for f in f3), f3)
+    umgedreht(G, d3, check)
     d4 = gueltig(); d4["gelenke"]["head_yaw"]["versatz_grad"] = 20
-    check("Versatz über 15° wird abgelehnt (Horn einen Zahn daneben)", any("Versatz" in f for f in G.pruefen(d4, ["head_yaw"])))
+    check("Versatz 20° gilt (16.12.2026: in Software statt Horn umsetzen)", G.pruefen(d4, ["head_yaw"]) == [], G.pruefen(d4, ["head_yaw"]))
+    d4["gelenke"]["head_yaw"]["versatz_grad"] = 50
+    check("Versatz über 45° wird abgelehnt", any("Versatz" in f for f in G.pruefen(d4, ["head_yaw"])))
+    d4 = gueltig(); d4["gelenke"]["antenne_l"]["versatz_grad"] = 45
+    check(f"Antenne (Bauplan bis 130°) mit 45° Versatz: abgelehnt, Servo käme über ±{G.SERVO_RAND_GRAD:g}°", any("käme der Servo" in f for f in G.pruefen(d4, ["antenne_l"])), G.pruefen(d4, ["antenne_l"]))
+    d = momo_datei(); d["gelenke"]["right_knee"]["versatz_grad"] = -15.2
+    lo, hi = G.grenzen_grad(d, ["right_knee"])["right_knee"]
+    rt = [abs(G.gelenk_aus_servo("right_knee", G.servo_grad(G.servo_aus_gelenk("right_knee", x, d)), d) - x) for x in (lo, hi)]
+    s = [G.servo_grad(x) for x in G.eeprom_grenzen("right_knee", d)]
+    check("Knie rechts mit −15,2° (16.12.2026 gemessen): gültig, hin und zurück gleich, Servo weit weg vom Umsprung",
+          G.pruefen(dict(d, stehpose_grad=None), ["right_knee"]) == [] and max(rt) < 0.1 and max(map(abs, s)) < 120, f"{rt} {s}")
     d5 = gueltig(); d5["stehpose_grad"]["right_knee"] = 95
     check("Stehpose außerhalb der Grenze wird abgelehnt", any("Stehpose" in f for f in G.pruefen(d5, G.RUECKENMARK)))
     g1, h1 = G.grenze_aus_anschlag("right_knee", 40, 120)
@@ -104,7 +202,8 @@ def main():
     check("Anschlag weiter als Bauplan → Bauplan; enger → Anschlag minus 5° mit Hinweis",
           g1 == [55, 90] and h1 == [] and g2 == [67, 75] and len(h2) == 2, f"{g1} {h1} {g2} {h2}")
     v, hv = G.versatz_aus_messung("right_hip_pitch", 3.0, 1); v2, hv2 = G.versatz_aus_messung("right_hip_pitch", 16.0, 1)
-    check("Versatz aus der Bezugshaltung, Hinweis bei fast einem Zahn", v == 3.0 and hv is None and hv2 and "Zahn" in hv2, f"{v} {hv} {hv2}")
+    v3, hv3 = G.versatz_aus_messung("right_hip_pitch", 50.0, 1)
+    check("Versatz aus der Bezugshaltung: 16° ohne Hinweis, über 45° mit Hinweis", v == 3.0 and hv is None and hv2 is None and hv3 and "45" in hv3, f"{v} {hv} {hv2} {hv3}")
     d6 = gueltig({"right_knee": 4.0}); d6["gelenke"]["arm_r_3"].update(richtung=-1, versatz_grad=-2.0)
     rt = [abs(G.gelenk_aus_servo(n, G.servo_grad(G.servo_aus_gelenk(n, w, d6)), d6) - w) for n, w in (("right_knee", 70), ("arm_r_3", -50))]
     check("Gelenkgrad ↔ Servoposition hin und zurück (auch Richtung −1)", max(rt) < 0.1, rt)
@@ -169,7 +268,7 @@ def main():
           and e2 == [] and e3 == [], f"{(m1, m2, m3)} {e1} {e2}")
     hwi = Hwi(); hw = hardware(k, datei, hwi)
     hw.anwenden("stand", (0, 0, 0), (0, 0, 0, 0), 0.0)
-    check("Hardware: ohne Datei kein einziger Befehl an die Servos (zweite Schranke)", hwi.io.log == [] and not hw.dreh and not hw.eingerichtet()[0], hwi.io.log[:3])
+    check("Hardware: ohne Datei nur Abschalten, kein Ziel und keine Kraft (zweite Schranke)", all(e[0] == "aus" for e in hwi.io.log) and not hw.dreh and not hw.eingerichtet()[0], hwi.io.log[:3])
 
     print("\nEinschalten: Ist-Lage halten, dann langsam in die Stehpose, Versatz aus der Datei")
     roh = {n: math.degrees(v) + (4.0 if n == "right_knee" else 0.0) - 25.0 for n, v in INIT.items()}   # liegt 25° neben der Stehpose
@@ -227,6 +326,20 @@ def main():
     dn = L2.schritt([0.0] * 7)
     check("Laufpolicy liefert NaN: kein Ziel an die Servos, sie halten das letzte", dn is None and len([e for e in hwi.io.log if e[0] == "ziel"]) == zahl_ziele, dn)
 
+    class PolKopf:
+        def infer(s, obs): return np.full(14, 0.8)
+    L3 = R.Laeufer(RL, hwi, object(), object(), PolKopf(), types.SimpleNamespace(nb_steps_in_period=27), 0.25, 0.0,
+                   max_rad_s=5.24, takt_hz=50, kopf_aktion_null=True)
+    vorher = np.array(L3.rl.motor_targets, dtype=float)
+    L3.schritt([0.0] * 7)
+    sprung = np.abs(np.asarray(L3.rl.motor_targets) - vorher)
+    check("Tempogrenze: Motorziel wandert je Takt höchstens 5,24/50 rad (wie im Training)", float(sprung.max()) <= 5.24 / 50 + 1e-12, float(sprung.max()))
+    check("Momo-Policy: Kopf-Ausgänge 5–8 gehen als 0 in die letzte Aktion, Beine unverändert",
+          np.all(L3.rl.last_action[5:9] == 0.0) and np.all(L3.rl.last_action[:5] == 0.8), list(L3.rl.last_action))
+    L4 = R.Laeufer(RL, hwi, object(), object(), PolKopf(), types.SimpleNamespace(nb_steps_in_period=27), 0.25, 0.0)
+    L4.schritt([0.0] * 7)
+    check("Ohne Einstellung wie bisher: Kopf-Ausgänge bleiben, keine Tempogrenze", np.all(L4.rl.last_action == 0.8), list(L4.rl.last_action))
+
     print("\nGelenk-Datei nur bei stromlosen Servos neu lesen")
     hw.anwenden("stand", (0, 0, 0), (0, 0, 0, 0), t + 0.2)
     G.speichern(datei, gueltig({"right_knee": 9.0})); os.utime(datei, (2, 2)); hw.gelenke_laden()
@@ -238,6 +351,28 @@ def main():
     print("\nWerkstatt (Dashboard): wackeln, blockiert, speichern")
     hwi = Hwi(); os.remove(datei); hw = hardware(k, datei, hwi)
     a_lesen = hw.werkstatt({"op": "lesen"}, 0.0, "torque_off")[0]
+    echt, weg, gefragt = hwi.io.read_present_position, {13}, []
+    def lies(ids):
+        gefragt.append(list(ids))
+        if weg & set(ids): raise RuntimeError("Timeout")
+        return echt(ids)
+    hwi.io.read_present_position = lies; n_log = len(hwi.io.log)
+    def erstes(t):
+        try: hw.werkstatt({"op": "lesen"}, t, "torque_off"); return False
+        except RuntimeError: return True
+    check("Stummer Servo: der erste Fehler wird gemeldet", erstes(0.5))
+    for i in range(16): a_s = hw.werkstatt({"op": "lesen"}, 1.0 + i * 0.25, "torque_off")[0]
+    check("Ein stummer Servo: die 13 anderen liefern Winkel, der stumme wird genannt", a_s["ok"] and a_s["stumm"] == ["right_knee"] and len(a_s["servo_grad"]) == 13, a_s)
+    check("Servos einzeln prüfen bewegt nichts und schaltet nichts ein", len(hwi.io.log) == n_log and not hwi.io.an, hwi.io.log[n_log:])
+    gefragt.clear(); hw.werk = {"n": "left_knee"}; hw._werk_lesen(hwi, list(G.RUECKENMARK), 99.0); hw.werk = None
+    check("Während sich ein Gelenk bewegt, wird kein stummer Servo gefragt", all(13 not in g for g in gefragt), gefragt)
+    weg.clear()
+    for i in range(3): a_s = hw.werkstatt({"op": "lesen"}, 100.0 + i * 4, "torque_off")[0]
+    check("Servo wieder da: alle 14, nichts stumm", len(a_s["servo_grad"]) == 14 and a_s["stumm"] == [] and hw.werk_einzeln is None, a_s)
+    weg.update(range(40)); erstes(200.0)
+    for i in range(16): a_s = hw.werkstatt({"op": "lesen"}, 201.0 + i * 0.25, "torque_off")[0]
+    check("Servo-Strom aus: alle 14 stumm", a_s["ok"] and len(a_s["stumm"]) >= 13 and not a_s["servo_grad"], a_s)
+    del hwi.io.read_present_position; hw.werk_einzeln = None
     a_stand = hw.werkstatt({"op": "wackeln", "gelenk": "right_knee"}, 0.0, "stand")[0]
     a_w = hw.werkstatt({"op": "wackeln", "gelenk": "right_knee", "grad": 5, "tempo_grad_s": 10}, 0.0, "torque_off")[0]
     t, ant, maxi = 0.0, [], 0.0
@@ -277,6 +412,9 @@ def main():
     d9 = gueltig(); d9["gelenke"]["right_knee"]["grenze_grad"] = [60, 85]; d9["stehpose_grad"]["right_knee"] = 79
     G.speichern(datei, d9); hw = hardware(k, datei, hwi)
     hwi.io.roh[13] = math.radians(20)
+    a_rein = hw.werkstatt({"op": "anfahren", "gelenk": "right_knee", "ziel_grad": 80}, 20.0, "torque_off")[0]
+    hw.werk = None; hwi.io.an.discard(13)
+    hwi.io.roh[13] = math.radians(G.ANSCHLAG_BAU["right_knee"][1] + 1)
     a_aus = hw.werkstatt({"op": "anfahren", "gelenk": "right_knee", "ziel_grad": 80}, 20.0, "torque_off")[0]
     hwi.io.roh[13] = math.radians(70)
     a_an = hw.werkstatt({"op": "anfahren", "gelenk": "right_knee", "ziel_grad": 200, "tempo_grad_s": 10}, 20.0, "torque_off")[0]
@@ -287,7 +425,8 @@ def main():
     hw.werk_neu["left_knee"] = {"geprueft": {"richtung": True, "null": True, "grenzen": False}}
     hwi.io.roh[23] = math.radians(70)
     a_offen = hw.werkstatt({"op": "anfahren", "gelenk": "left_knee", "ziel_grad": 80}, 40.0, "torque_off")[0]
-    check("Probefahrt: Gelenk außerhalb seiner Grenze wird nicht angefahren", not a_aus["ok"] and "außerhalb" in a_aus["grund"], a_aus)
+    check("Probefahrt: gestrecktes Knie (20°, außerhalb der Grenze, innerhalb der Anschläge) wird hineingeholt", a_rein["ok"] and a_rein["ziel_grad"] == 80, a_rein)
+    check("Probefahrt: Gelenk hinter dem gemessenen Anschlag wird nicht angefahren", not a_aus["ok"] and "Anschlag" in a_aus["grund"], a_aus)
     check("Probefahrt: Ziel 200° wird auf die Grenze 85° geholt, fährt hin und zurück, Antwort heißt anfahren",
           a_an["ok"] and a_an["ziel_grad"] == 85 and abs(math.degrees(maxi) - 85) < 0.3 and ant and ant[0]["op"] == "anfahren"
           and ant[0]["fertig"] and abs(math.degrees(hwi.io.roh[13]) - 70) < 0.3 and 13 not in hwi.io.an, f"{a_an} {math.degrees(maxi)} {ant}")
@@ -410,6 +549,8 @@ def main():
           abs(hw.kopf_jetson.ist["head_yaw"] + 0.1) < 1e-9 and rmj.st.cmd_t is None, f"{hw.kopf_jetson.ist} {rmj.st.cmd_t}")
     q = open(os.path.join(HIER, "rueckenmark.py"), encoding="utf-8").read()
     check("Ablauf (Quelle): Meldung „kopf“ geht an kopf_melden und nicht an die Steuerung", 'if m.get("t") == "kopf":' in q and "kopf_melden" in q)
+
+    umgedreht_am_bus(k)
 
     print("\nAblauf mit Attrappe wie bisher (ohne Gelenk-Prüfung)")
     out = []

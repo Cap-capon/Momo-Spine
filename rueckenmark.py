@@ -168,6 +168,29 @@ def geste_pose(name, t, anzahl=1, tempo=1.0):
 
 # ---------------------------------------------------------------------------------------------------- Akku
 
+
+def vital_schluessel(datei=None):
+    """Schlüssel für vital.json. Gleiche Datei und Regel wie vital.schluessel:
+    beim ersten Mal anlegen, nur für den Nutzer lesbar. → str oder None."""
+    datei = datei or os.environ.get("MOMO_VITAL_SCHLUESSEL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "vital_schluessel"))
+    import secrets
+    for _ in range(2):
+        try:
+            with open(datei, encoding="utf-8") as f: s = f.read().strip()
+            if s: return s
+        except FileNotFoundError: pass
+        except OSError: return None
+        try:
+            tmp = f"{datei}.{os.getpid()}"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try: os.write(fd, secrets.token_hex(32).encode())
+            finally: os.close(fd)
+            try: os.link(tmp, datei)
+            except FileExistsError: pass
+            finally: os.unlink(tmp)
+        except OSError: return None
+    return None
+
 class Akku:
     """Ladezustand aus Spannung und mitgezählter Ladung (INA226). Beim ersten Wert aus der Spannung (Innenwiderstand
     herausgerechnet), danach die Ladung mitzählen und bei kleinem Strom langsam zur Spannung hin nachführen."""
@@ -1513,6 +1536,8 @@ class Rueckenmark:
         if m.get("t") == "kopf":                      # 1.2.0: Stellung von Hals und Kopf vom Jetson (kein Herzschlag)
             aus = getattr(self.hw, "kopf_melden", lambda m_, j: [])(m, jetzt)
         elif m.get("t") == "werkstatt" and m.get("op") == "gesundheit": aus = [self.gesundheit()]
+        elif m.get("t") == "werkstatt" and m.get("op") == "vital_schluessel":    # 1.3.17: Schlüssel für vital.json, nur über das Kabel
+            aus = [{"t": "werkstatt", "op": "vital_schluessel", "ok": True, "schluessel": vital_schluessel()}]
         elif m.get("t") == "werkstatt":
             w = getattr(self.hw, "werkstatt", None)
             aus = w(m, jetzt, self.st.modus) if w else [{"t": "werkstatt", "op": m.get("op"), "ok": False, "grund": "keine Werkstatt"}]

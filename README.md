@@ -22,6 +22,9 @@ Voraussetzungen: Raspberry Pi Zero 2 W(H), Adafruit BNO055, Fußschalter, INA226
 **Stand:** Laufen ist ab Werk aus. Momo ist schwerer als das Original; eine eigene Laufpolicy für Momo entsteht in
 [Momo-Studio](https://github.com/Cap-capon/Momo-Studio) und ist noch nicht dabei.
 
+**Stehmodell gleich53 (17.12.2026):** `momo_v1_gleich53_19M7.onnx` ist in `rueckenmark.json` eingetragen (`policy_nur_stehen: true`).
+Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten Momo noch nicht bestätigt**. Erst nach dem Stehtest am Gerät gilt es als geprüft.
+
 ## Was nicht dabei ist
 
 - **Druckdateien:** STL, Bambu-Studio-Projekte und STEP liegen in [Momo-Hardware](https://github.com/Cap-capon/Momo-Hardware) und auf MakerWorld ([Link](https://makerworld.com/de/models/3805812)).
@@ -256,6 +259,9 @@ Requirements: Raspberry Pi Zero 2 W(H), Adafruit BNO055, foot switches, INA226, 
 
 **Status:** walking is disabled by default. Momo is heavier than the original; Momo's own walking policy is being trained in
 [Momo-Studio](https://github.com/Cap-capon/Momo-Studio) and is not included yet.
+
+**Standing model gleich53 (17 Dec 2026):** `momo_v1_gleich53_19M7.onnx` is set in `rueckenmark.json` (`policy_nur_stehen: true`).
+It is for standing and balancing only, not walking, and **not yet confirmed on the real robot**. It counts as tested only after the standing test on the device.
 
 ### Not included
 

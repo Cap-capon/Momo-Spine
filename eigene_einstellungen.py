@@ -15,9 +15,6 @@ import lage
 
 DATEI = "momo_einstellungen.json"
 
-# Grenzen: nie weiter als trainiert. Was die Policy im Training genau so gesehen hat (Aktionsstärke, kp/kd, Filter,
-# Tempogrenze, Phase), ist "fest": das Dashboard zeigt es, ändern geht nur in rueckenmark.json auf dem Mac, zusammen mit einer
-# dafür trainierten Policy. vy ±0,11 ist der trainierte Bereich. laufen_frei, Modell und Ports gehören nicht hierher.
 SCHEMA = {
     "bno055_achsen": {"art": "achsen"},
     "geschw_grenzen.vx": {"art": "bereich", "min": -0.15, "max": 0.15},
@@ -27,6 +24,7 @@ SCHEMA = {
     "anfahr_rampe.vx": {"art": "zahl", "min": 0.0, "max": 5.0},
     "anfahr_rampe.vy": {"art": "zahl", "min": 0.0, "max": 5.0},
     "anfahr_rampe.wz": {"art": "zahl", "min": 0.0, "max": 10.0},
+    "laufen_frei": {"art": "schalter"},
     "hochgehoben_halt": {"art": "schalter"},
     "stop_leitung": {"art": "schalter"},
     "hochgehoben_s": {"art": "zahl", "min": 0.2, "max": 3.0},

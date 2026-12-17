@@ -59,7 +59,7 @@ for i in "${!PROGRAMM[@]}"; do
   ok "${NAMEN[$i]}"
 done
 command scp -q "${SSH_OPT[@]}" "$BASIS" "$LAUF" "$ZIEL:momo/modelle/" || ende "Kopieren abgebrochen."
-ok "Gelerntes Laufen (bleibt gesperrt)"
+ok "Gelerntes Laufen"
 schritt "Prüfen, ob alles richtig angekommen ist"
 SOLL="$(for d in "${PROGRAMM[@]}" "$BASIS" "$LAUF"; do md5 -q "$d"; done)"
 FERN=""; for d in "${PROGRAMM[@]}"; do FERN="$FERN momo/rueckenmark/$(basename "$d")"; done
@@ -76,5 +76,5 @@ for _ in $(seq 20); do sleep 1; P="$(wurzel "journalctl -u momo-rueckenmark --si
 sleep 4
 [ "$(pi 'systemctl is-active momo-rueckenmark' || true)" = active ] && grep -q "Rückenmark $NEU" <<<"$P" || ende "Das neue Rückenmark meldet sich nicht. Zurück geht es mit: rueckenmark_zeigen.sh … zurueck"
 ok "Version $NEU läuft"
-ok "Laufen bleibt gesperrt"
+if grep -q "Laufen freigegeben" <<<"$P"; then ok "Laufen ist freigegeben (Dashboard: Bewegung › Sicherheit)"; else ok "Laufen ist gesperrt, freigeben im Dashboard: Bewegung › Sicherheit › „Laufen freigeben“"; fi
 printf '\n %sFertig.%s\n\n' "$F$G" "$N"; sleep 2

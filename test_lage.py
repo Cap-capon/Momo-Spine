@@ -37,7 +37,7 @@ class Imu:
 
 def main():
     tmp = tempfile.mkdtemp()
-    k = R.lade_konfig(os.path.join(HIER, "rueckenmark.json"))
+    k = dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False)
     k["imu_kalibrierung"] = os.path.join(tmp, L.DATEI)
     R.HIER = tmp                                   # momo_einstellungen.json landet im Testordner
     hw = R.PiHardware(k)
@@ -103,14 +103,15 @@ def main():
     check("gültige Einbaulage geht in den Chip", r["ok"] and hw.imu.imu.axis_remap == (1, 0, 2, 0, 1, 0), r)
     ueber, fehler = E.laden(os.path.join(tmp, E.DATEI))
     check("und in momo_einstellungen.json", ueber == {"bno055_achsen": [1, 0, 2, 0, 1, 0]} and not fehler, (ueber, fehler))
-    k2 = E.anwenden(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), ueber)
+    k2 = E.anwenden(dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False), ueber)
     check("die eigene Einstellung liegt über rueckenmark.json", k2["bno055_achsen"] == [1, 0, 2, 0, 1, 0] and k2["takt_hz"] == k["takt_hz"])
 
     print("Eigene Einstellungen laden")
     p = os.path.join(tmp, "kaputt.json")
-    with open(p, "w") as f: json.dump({"_hinweis": "x", "bno055_achsen": [9, 9, 9, 0, 0, 0], "laufen_frei": True}, f)
+    with open(p, "w") as f: json.dump({"_hinweis": "x", "bno055_achsen": [9, 9, 9, 0, 0, 0], "modell": "x.onnx", "laufen_frei": True}, f)
     ueber, fehler = E.laden(p)
-    check("ungültige oder nicht freigegebene Schlüssel werden übergangen und gemeldet", ueber == {} and len(fehler) == 2, (ueber, fehler))
+    check("ungültige oder nicht freigegebene Schlüssel werden übergangen und gemeldet", ueber == {"laufen_frei": True} and len(fehler) == 2, (ueber, fehler))
+    check("Laufen freigeben ist ein Dashboard-Schalter (17.12.), ab Werk aus", E.SCHEMA["laufen_frei"]["art"] == "schalter" and dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False)["laufen_frei"] is False)
     with open(p, "w") as f: f.write("{kaputt")
     ueber, fehler = E.laden(p)
     check("kaputte Datei: nichts übernommen, Fehler gemeldet", ueber == {} and fehler, fehler)
@@ -130,7 +131,7 @@ def einstellungen(tmp):
     print("Einstellungen fürs Laufen")
     import shutil
     shutil.copy(os.path.join(HIER, "rueckenmark.json"), tmp)        # R.HIER zeigt auf den Testordner
-    k = R.lade_konfig(os.path.join(HIER, "rueckenmark.json"))
+    k = dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False)
     hw = R.PiHardware(k)
     werk = lambda m, modus="torque_off": hw.werkstatt(dict(m, t="werkstatt"), 0.0, modus)[0]
     r = werk({"op": "einstellungen"}, "walk")
@@ -138,7 +139,7 @@ def einstellungen(tmp):
     check("Vorgabe aus rueckenmark.json", r["vorgabe"]["geschw_grenzen.vx"] == [-0.15, 0.15] and r["vorgabe"]["stick_glaetten"] == 1.0, r["vorgabe"])
     check("Setzen nur bei stromlosen Servos", werk({"op": "einstellungen_setzen", "werte": {"herzschlag_s": 0.6}}, "stand")["ok"] is False)
     check("Neustart nur bei stromlosen Servos", werk({"op": "neustart"}, "stand")["ok"] is False and hw.neustart_bei is None)
-    for falsch, warum in (({"laufen_frei": True}, "laufen_frei nie im Dashboard"), ({"modell": "x.onnx"}, "Modell nie im Dashboard"),
+    for falsch, warum in (({"laufen_frei": "ja"}, "Laufen freigeben nur als ja/nein"), ({"modell": "x.onnx"}, "Modell nie im Dashboard"),
                           ({"herzschlag_s": 5}, "Herzschlag über der Grenze"), ({"max_motor_rad_s": None}, "Tempogrenze lässt sich nicht abschalten"),
                           ({"max_motor_rad_s": 7.0}, "Tempogrenze fest wie trainiert"), ({"kp": 22}, "kp fest"), ({"kd": 1}, "kd fest"),
                           ({"action_scale": 0.3}, "action_scale fest"), ({"filter_hz": 10}, "Filter fest"), ({"phase_versatz": 0.1}, "Phase fest"),
@@ -150,7 +151,7 @@ def einstellungen(tmp):
     check("nach Ablehnungen keine Datei", not os.path.exists(os.path.join(tmp, E.DATEI)) or E.laden(os.path.join(tmp, E.DATEI))[0].keys() <= {"bno055_achsen"})
     r = werk({"op": "einstellungen_setzen", "werte": {"herzschlag_s": 0.7, "stick_glaetten": 0.2, "geschw_grenzen.vx": [-0.1, 0.1]}})
     check("gültige Werte gespeichert", r["ok"] and r["eigen"]["herzschlag_s"] == 0.7, r)
-    k2 = E.anwenden(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), E.laden(os.path.join(tmp, E.DATEI))[0])
+    k2 = E.anwenden(dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False), E.laden(os.path.join(tmp, E.DATEI))[0])
     check("wirksam nach Neustart: Herzschlag, glätten, Tempo vor/zurück, Rest unverändert",
           k2["herzschlag_s"] == 0.7 and k2["stick_glaetten"] == 0.2 and k2["geschw_grenzen"]["vx"] == [-0.1, 0.1] and k2["geschw_grenzen"]["vy"] == [-0.11, 0.11] and k2["kp"] == 30)
     r = werk({"op": "einstellungen"}, "stand")
@@ -182,6 +183,7 @@ def einstellungen(tmp):
     except SystemExit: pass
     g = [json.loads(z) for z in b"".join(out).split(b"\n") if z and b'"gesundheit"' in z]
     check("Antwort auf gesundheit", len(g) == 1, out[:3])
+    check("gesundheit nennt das Paket: nur stehen? (Teststufen 17.12.2026)", len(g) == 1 and isinstance(g[0].get("nur_stehen"), bool) and g[0]["modell"].endswith(".onnx"), g[:1])
     g = g[0] if g else {}
     check("Takt Ist ≈ 50 Hz, größte Abweichung 15 ms, ein verspäteter Takt",
           g.get("takt_soll_hz") == 50 and 49 < g.get("takt_ist_hz", 0) < 50.1 and g.get("abweichung_ms") == 15.0 and g.get("verspaetet") == 1, g)
@@ -194,6 +196,9 @@ def steuerung():
     st = R.Steuerung(k)
     st.befehl({"t": "cmd", "mode": "walk", "vx": 0.15}, 0.0)
     check("ohne Rampe und Glättung: Befehl gilt sofort", st.geschw[0] == 0.15, st.geschw)
+    st = R.Steuerung(dict(k, policy_nur_stehen=True))
+    st.befehl({"t": "cmd", "mode": "walk", "vx": 0.15, "vy": 0.1, "wz": 0.8}, 0.0)
+    check("Policy nur fürs Stehen (gleich53, 17.12.2026): Fahrbefehl zählt als 0, Modus walk bleibt", st.geschw == (0.0, 0.0, 0.0) and st.wunsch == "walk", st.geschw)
     k = dict(k, stick_glaetten=0.2)
     st = R.Steuerung(k); st.schritt(0.0, False, None, 80, True)
     st.befehl({"t": "cmd", "mode": "walk", "vx": 0.15}, 0.0)
@@ -202,7 +207,7 @@ def steuerung():
     check("glätten: erster Takt 20 % des Wegs", abs(st.geschw[0] - 0.03) < 1e-9, st.geschw)
     for i in range(40): st.schritt(0.04 + i * 0.02, False, None, 80, True)
     check("glätten: kommt an", abs(st.geschw[0] - 0.15) < 1e-3, st.geschw)
-    k = dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), anfahr_rampe={"vx": 0.5, "vy": 0, "wz": 0})
+    k = dict(dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False), anfahr_rampe={"vx": 0.5, "vy": 0, "wz": 0})
     st = R.Steuerung(k); st.schritt(0.0, False, None, 80, True)
     st.befehl({"t": "cmd", "mode": "walk", "vx": 0.15}, 0.0)
     st.schritt(0.02, False, None, 80, True)
@@ -210,7 +215,7 @@ def steuerung():
     st.befehl({"t": "cmd", "mode": "walk", "vx": 0.15, "wz": 0.8}, 0.02); st.schritt(0.04, False, None, 80, True)
     check("Rampe nur auf vx: Drehen sofort", st.geschw[2] == 0.8, st.geschw)
 
-    k = dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), laufen_frei=True, hochgehoben_halt=True, hochgehoben_s=0.5)
+    k = dict(dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False), laufen_frei=True, hochgehoben_halt=True, hochgehoben_s=0.5)
     st = R.Steuerung(k)
     t = 0.0
     def takt(mode, fuesse, dt=0.1):
@@ -237,12 +242,12 @@ def steuerung():
 
 def ohne_sicherheit():
     """rueckenmark.json ohne Auslauf und Rampe: jede Prüfung schaltet nur ein, was sie braucht."""
-    return dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), herzschlag_auslauf_s=0, akku_auslauf_s=0, anfahr_rampe={"vx": 0, "vy": 0, "wz": 0})
+    return dict(dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False), herzschlag_auslauf_s=0, akku_auslauf_s=0, anfahr_rampe={"vx": 0, "vy": 0, "wz": 0})
 
 
 def paket():
     print("Paket in rueckenmark.json")
-    k = R.lade_konfig(os.path.join(HIER, "rueckenmark.json"))
+    k = dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False)
     soll = {"herzschlag_auslauf_s": 2.0, "akku_auslauf_s": 2.0, "anfahr_rampe": {"vx": 0.3, "vy": 0.3, "wz": 2.0}, "lage_weg_stromlos_s": None, "kopf_aktion_null": True,
             "max_motor_rad_s": 5.24}
     check("Auslauf, Rampe, Kopf-Ausgänge und Tempogrenze wie entschieden", all(k[n] == w for n, w in soll.items()), {n: k[n] for n in soll})

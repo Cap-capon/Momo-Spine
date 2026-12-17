@@ -59,7 +59,7 @@ if HIER not in sys.path: sys.path.insert(0, HIER)
 import gelenke as G                                  # noqa: E402  (nur Standardbibliothek)
 import lage as L                                     # noqa: E402
 import eigene_einstellungen as E                     # noqa: E402
-FW = "1.3.15"
+FW = "1.3.17"
 MODI = ("stand", "walk", "sit", "crouch", "pause", "torque_off")
 GESTEN = ("nod", "shake", "tilt_left", "tilt_right", "look_up", "look_down", "recoil")
 KOPF_GRENZEN = {"neck_pitch": (-20, 35), "head_pitch": (-40, 45), "head_yaw": (-35, 35), "head_roll": (-30, 30)}
@@ -259,6 +259,7 @@ class Steuerung:
         c = lambda v, b: max(b[0], min(b[1], v))
         if self.auslauf_bis is None:
             self.geschw_ziel = (c(werte["vx"], g["vx"]), c(werte["vy"], g["vy"]), c(werte["wz"], g["wz"]))
+            if self.k.get("policy_nur_stehen"): self.geschw_ziel = (0.0, 0.0, 0.0)
             if not self._glaettet(): self.geschw = self.geschw_ziel
         self.kopf = tuple(math.degrees(werte[n]) for n in ("pitch", "yaw", "roll"))
         if self.wunsch != "walk":                      # bewusste Freigabe nach einem Reflex
@@ -1536,7 +1537,9 @@ class Rueckenmark:
                 "abweichung_ms": round(max(abs(x - 1.0 / soll) for x in d) * 1000, 1) if d else None,
                 "verspaetet": sum(1 for x in d if x > 1.5 / soll), "bus_fehler": getattr(self.hw, "bus_fehler", 0),
                 "temp": getattr(self.hw, "temps", {}), "fehler": dict(getattr(self.hw, "fehler", {})), "modus": self.st.modus,
-                "sperre": self.st.sperre, "eigene": sorted(EIGEN["werte"])}
+                "sperre": self.st.sperre, "eigene": sorted(EIGEN["werte"]),
+                # Teststufen im Dashboard: Kann das aufgespielte Paket gehen oder nur stehen und balancieren?
+                "nur_stehen": bool(self.st.k.get("policy_nur_stehen")), "modell": os.path.basename(str(self.st.k.get("modell") or ""))}
 
     def zustand(self, modus, lage, ak, jetzt):
         r = lambda x: None if x is None else round(x, 3)

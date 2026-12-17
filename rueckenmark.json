@@ -1,8 +1,7 @@
 {
-  "_stand": "05.12.2026",
+  "_stand": "17.12.2026",
   "_hinweise": [
     "Zeiten in Sekunden, Winkel in Grad, Geschwindigkeiten in m/s und rad/s.",
-    "laufen_frei: false. 16.12.2026: Steffen gab das Laufen frei, will aber erst virtuell mit den heutigen Messwerten lernen; das Kamera-Update (rueckenmark_zeigen.sh) spielt nur gesperrt auf. Freigabe nach dem Training (Abschnitt 3). modell: knie31d 7,2M; das Einrichtungsskript kopiert diese Datei aus diesem Ordner mit. Mit BEST_WALK_ONNX_2 muss kopf_aktion_null wieder false sein.",
     "MESSEN: sturz_grad, aufrecht_grad, stand_max_rad_s, akku.innenwiderstand_ohm, kopf_vorzeichen (nach servo_wackeln.py), stand_pose.",
     "bno055_achsen: Einbaulage Bauch v2 laut inbetriebnahme/bno055_test.py (Platine u → −x, v → +z, Normale → +y) als adafruit axis_remap (Körper-x = −Chip-x, Körper-y = Chip-z, Körper-z = Chip-y). MESSEN: Steht Momo aufrecht, müssen roll und pitch im Zustand nahe 0 sein; sonst meldet er not_upright und schaltet nicht ein.",
     "geschw_grenzen, action_scale, kp, kp_kopf, kd: wie die Runtime v2 (xbox_controller.py, v2_rl_walk_mujoco.py); vy auf den trainierten Bereich ±0,11 (11.12.2026). action_scale, kp, kd, filter_hz, max_motor_rad_s, phase_versatz sind im Dashboard fest (wie trainiert).",
@@ -17,7 +16,10 @@
     "lage_weg_stromlos_s (12.12.2026): steht er und der Lagesensor liefert nichts, schaltet er nach so vielen Sekunden stromlos. null = bleibt steif stehen. auf 5 stellen, aber erst wenn die Ruhemessung des BNO055 am Pi keine Fehlalarme zeigt. Nicht im Dashboard.",
     "einschalt_max_rad_s: Tempo von der Ist-Lage in die Stehpose beim Einschalten (statt Sprung). werkstatt_kp: Kraft beim Wackeln eines einzelnen Gelenks im Assistenten (wenig, damit es am Anschlag nachgibt)."
   ],
-  "uart": {"port": "/dev/serial0", "baud": 115200},
+  "uart": {
+    "port": "/dev/serial0",
+    "baud": 115200
+  },
   "bus_port": "/dev/ttyACM0",
   "takt_hz": 50,
   "zustand_hz": 20,
@@ -28,7 +30,8 @@
   "lage_gleich_s": 1.0,
   "lage_weg_stromlos_s": null,
   "laufen_frei": false,
-  "modell": "~/momo/modelle/momo_v1_knie31d_7M2.onnx",
+  "policy_nur_stehen": true,
+  "modell": "~/momo/modelle/momo_v1_gleich53_19M7.onnx",
   "polynom": "~/Open_Duck_Mini_Runtime/scripts/polynomial_coefficients.pkl",
   "runtime_skripte": "~/Open_Duck_Mini_Runtime/scripts",
   "duck_config": "duck_config.json",
@@ -39,9 +42,26 @@
   "kp": 30,
   "kp_kopf": 8,
   "kd": 0,
-  "geschw_grenzen": {"vx": [-0.15, 0.15], "vy": [-0.11, 0.11], "wz": [-1.0, 1.0]},
+  "geschw_grenzen": {
+    "vx": [
+      -0.15,
+      0.15
+    ],
+    "vy": [
+      -0.11,
+      0.11
+    ],
+    "wz": [
+      -1.0,
+      1.0
+    ]
+  },
   "stick_glaetten": 1.0,
-  "anfahr_rampe": {"vx": 0.3, "vy": 0.3, "wz": 2.0},
+  "anfahr_rampe": {
+    "vx": 0.3,
+    "vy": 0.3,
+    "wz": 2.0
+  },
   "hochgehoben_halt": false,
   "hochgehoben_s": 0.5,
   "phase_versatz": null,
@@ -54,11 +74,37 @@
   "werkstatt_kp": 12,
   "hals_am_jetson": true,
   "kopf_frisch_s": 0.5,
-  "akku": {"zellen": 3, "kapazitaet_ah": 6.5, "innenwiderstand_ohm": 0.06, "laufen_ab_prozent": 10, "warnungen": [30, 15, 10]},
-  "ina226": {"adresse": 64, "shunt_ohm": 0.002, "strom_vorzeichen": 1},
+  "akku": {
+    "zellen": 3,
+    "kapazitaet_ah": 6.5,
+    "innenwiderstand_ohm": 0.06,
+    "laufen_ab_prozent": 10,
+    "warnungen": [
+      30,
+      15,
+      10
+    ]
+  },
+  "ina226": {
+    "adresse": 64,
+    "shunt_ohm": 0.002,
+    "strom_vorzeichen": 1
+  },
   "stop_pin": "D17",
   "stop_leitung": true,
-  "kopf_vorzeichen": {"neck_pitch": 1, "head_pitch": 1, "head_yaw": 1, "head_roll": 1},
-  "bno055_achsen": [0, 2, 1, 1, 0, 0],
+  "kopf_vorzeichen": {
+    "neck_pitch": 1,
+    "head_pitch": 1,
+    "head_yaw": 1,
+    "head_roll": 1
+  },
+  "bno055_achsen": [
+    0,
+    2,
+    1,
+    1,
+    0,
+    0
+  ],
   "stand_pose": null
 }

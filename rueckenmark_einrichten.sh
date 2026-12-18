@@ -30,8 +30,17 @@ SOLL=$(cd "$HIER" && for d in "${DATEIEN[@]}"; do md5q "$d"; done; md5q "$VITAL"
 IST=$(ssh "$ZIEL" 'cd ~/momo/rueckenmark && for d in rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service vital.py; do md5sum "$d" | cut -d" " -f1; done; md5sum ~/momo/modelle/BEST_WALK_ONNX_2.onnx | cut -d" " -f1; md5sum ~/momo/modelle/'"$(basename "$LAUF")"' | cut -d" " -f1')
 [ "$SOLL" = "$IST" ] || { echo "Prüfsummen stimmen NICHT überein:"; paste <(echo "$SOLL") <(echo "$IST"); exit 1; }
 echo "    alle $(( ${#DATEIEN[@]} + 3 )) Dateien gleich"
+echo "=== Python-Pakete für Lagesensor, Fußschalter und Akku-Messung"
+# Blinka lädt auf dem Pi gpiod, bringt es aber nicht mit: ohne gpiod scheitert schon „import board“. smbus2 liest den INA226.
+ssh "$ZIEL" 'P=~/duck-venv/bin/python; [ -x "$P" ] || { echo "~/duck-venv fehlt: erst die Open_Duck_Mini_Runtime einrichten (README, Einrichten)"; exit 1; }
+  if "$P" -c "import gpiod, smbus2" 2>/dev/null; then echo "    da"; else "$P" -m pip install -q gpiod smbus2 && "$P" -c "import gpiod, smbus2" && echo "    installiert"; fi'
 echo "=== Dienst einrichten (fragt das sudo-Passwort)"
-ssh -t "$ZIEL" 'sudo install -m 644 ~/momo/rueckenmark/momo-rueckenmark.service ~/momo/rueckenmark/momo-vital.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable momo-rueckenmark momo-vital && sudo systemctl restart momo-rueckenmark momo-vital && sleep 4 && systemctl --no-pager --lines=12 status momo-rueckenmark && systemctl --no-pager --lines=3 status momo-vital && (curl -s -m 3 http://127.0.0.1:8081/vital.json | head -c 300 || true); echo'
+ssh -t "$ZIEL" 'sudo install -m 644 ~/momo/rueckenmark/momo-rueckenmark.service ~/momo/rueckenmark/momo-vital.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable momo-rueckenmark momo-vital && sudo systemctl restart momo-rueckenmark momo-vital && sleep 4 && systemctl --no-pager --lines=12 status momo-rueckenmark && systemctl --no-pager --lines=3 status momo-vital && (curl -s -m 3 http://127.0.0.1:8081/vital.json | head -c 300 || true); echo; systemctl is-active -q momo-rueckenmark' || LAEUFT=nein
 ssh -O exit "$ZIEL" 2>/dev/null || true
+if [ "${LAEUFT:-ja}" = nein ]; then
+  echo "=== Kopiert, aber der Dienst läuft NICHT. Grund auf dem Pi: journalctl -u momo-rueckenmark -n 40"
+  echo "    Steht dort „/dev/serial0“, ist UART aus: sudo raspi-config → Interface Options → Serial Port (Konsole nein, Hardware ja), dann neu starten."
+  exit 1
+fi
 echo "=== Fertig. Protokoll auf dem Pi: journalctl -u momo-rueckenmark -f"
 echo "    Vitalwerte: im Dashboard unter Einstellungen „Adresse des Rückenmarks“ = http://$PI:8081 eintragen"

@@ -54,9 +54,18 @@ Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten 
 
 ## Einrichten
 
-Auf dem Pi: Raspberry Pi OS (Legacy, 64-bit) Lite, I²C und UART an, serielle Konsole und Bluetooth aus, die
-[Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (Branch v2) in `~/Open_Duck_Mini_Runtime`
-mit der Umgebung `~/duck-venv`, Benutzer `momo`. Dann am eigenen Rechner (macOS oder Linux):
+Auf dem Pi: Raspberry Pi OS (Legacy, 64-bit) Lite, Benutzer `momo`, I²C und UART an, serielle Konsole und Bluetooth aus. Dann die
+[Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) in eine eigene Umgebung:
+
+```bash
+sudo apt install -y git python3-venv
+git clone -b v2 https://github.com/apirrone/Open_Duck_Mini_Runtime ~/Open_Duck_Mini_Runtime
+python3 -m venv ~/duck-venv
+~/duck-venv/bin/pip install -e ~/Open_Duck_Mini_Runtime
+```
+
+Danach am eigenen Rechner (macOS oder Linux). Das Skript holt auch die Pakete `gpiod` (Lagesensor, Fußschalter) und `smbus2`
+(Akku-Messung), dafür braucht der Pi einmal Internet. Läuft der Dienst danach nicht, sagt es das und nennt den Grund:
 
 ```bash
 bash rueckenmark_einrichten.sh <adresse-des-pi>
@@ -164,8 +173,17 @@ for the original's weight; Momo is heavier. Enable only after test-stand trials 
 [Momo-Studio](https://github.com/Cap-capon/Momo-Studio).
 
 **Setup:** Raspberry Pi OS (Legacy, 64-bit) Lite with I²C and UART enabled, serial console and Bluetooth off,
-[Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (branch v2) in `~/Open_Duck_Mini_Runtime` with
-`~/duck-venv`, user `momo`; then `bash rueckenmark_einrichten.sh <pi-address>` on your computer (macOS or Linux). Try without hardware:
+user `momo`. Install the [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) on the Pi:
+
+```bash
+sudo apt install -y git python3-venv
+git clone -b v2 https://github.com/apirrone/Open_Duck_Mini_Runtime ~/Open_Duck_Mini_Runtime
+python3 -m venv ~/duck-venv
+~/duck-venv/bin/pip install -e ~/Open_Duck_Mini_Runtime
+```
+
+Then run `bash rueckenmark_einrichten.sh <pi-address>` on your computer (macOS or Linux). The script also installs `gpiod` (IMU, foot
+switches) and `smbus2` (battery), so the Pi needs internet once, and it tells you if the service does not start. Try without hardware:
 `python3 rueckenmark.py --attrappe`. Measure head signs, IMU axes, stand pose, fall angle and joint offsets before the first
 power-on with legs.
 

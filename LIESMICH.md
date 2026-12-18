@@ -19,7 +19,8 @@ Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `doc
 ## Voraussetzung auf dem Pi
 
 Raspberry Pi OS (Legacy, 64-bit) Lite, I²C und UART an, Konsole und Bluetooth aus (`serial0 → ttyAMA0`), Runtime in
-`~/Open_Duck_Mini_Runtime` (Branch v2) mit der Umgebung `~/duck-venv` .
+`~/Open_Duck_Mini_Runtime` (Branch v2) mit der Umgebung `~/duck-venv`. Dazu die Pakete `gpiod` (ohne es
+scheitern Lagesensor und Fußschalter) und `smbus2` (INA226); das Einrichtungsskript installiert sie, wenn sie fehlen.
 
 ## Einrichten (am Mac)
 

@@ -43,6 +43,9 @@ Was es tut
     Dashboard Gelenke liest. Dauert ein Lesen länger als BEIN_LANGSAM_S oder schlägt es fehl, liest es bis zum nächsten neuen Bus
     nicht mehr selbst. Nur lesen: an Zielen und Reflexen ändert sich nichts.
 
+  - Aktionsverlauf wie im Training (seit 1.3.19, `aktion_wie_training` in rueckenmark.json, ab Werk aus): Die Policy sieht ihre
+    letzten drei Aktionen in derselben Reihenfolge wie im Training, also einen Takt älter als bisher. Nicht im Dashboard.
+
 Sicherheit: Laufen und Reflexe hängen nie an der KI. Der Not-Aus (XT60-Brücke) schaltet den ganzen Roboter ab.
 Laufen ist ab Werk aus (`laufen_frei` in rueckenmark.json): Die Policy des Originals ist für dessen Gewicht trainiert, Momo
 ist schwerer. Freigeben erst nach Versuchen auf dem Prüfstand.
@@ -67,7 +70,7 @@ if HIER not in sys.path: sys.path.insert(0, HIER)
 import gelenke as G                                  # noqa: E402  (nur Standardbibliothek)
 import lage as L                                     # noqa: E402
 import eigene_einstellungen as E                     # noqa: E402
-FW = "1.3.18"
+FW = "1.3.19"
 MODI = ("stand", "walk", "sit", "crouch", "pause", "torque_off")
 GESTEN = ("nod", "shake", "tilt_left", "tilt_right", "look_up", "look_down", "recoil")
 KOPF_GRENZEN = {"neck_pitch": (-20, 35), "head_pitch": (-40, 45), "head_yaw": (-35, 35), "head_roll": (-30, 30)}
@@ -566,7 +569,7 @@ class Laeufer:
     einschaltet) die Teile, die get_obs liest."""
 
     def __init__(self, rlwalk_klasse, hwi, imu, fuesse, policy, prm, action_scale, phase_versatz, filter_=None, begrenzen=None,
-                 max_rad_s=None, takt_hz=50, kopf_aktion_null=False, frist=POLICY_FRIST_S, gleich_s=0.0):
+                 max_rad_s=None, takt_hz=50, kopf_aktion_null=False, frist=POLICY_FRIST_S, gleich_s=0.0, aktion_wie_training=False):
         rl = rlwalk_klasse.__new__(rlwalk_klasse)
         self.begrenzen = begrenzen                     # Ziel → Ziel in den Gelenkgrenzen (gelenke.py), None = ohne
         # Wie im Training (USE_MOTOR_SPEED_LIMITS, max_motor_velocity 5,24 rad/s): das Ziel wandert je Takt höchstens
@@ -574,6 +577,9 @@ class Laeufer:
         self.max_schritt = None if max_rad_s is None else float(max_rad_s) / float(takt_hz)
         # Momo-Policies sind mit kopf_jetson trainiert: Kopf-Ausgänge 5–8 wirken nicht und gehen als 0 in die letzte Aktion.
         self.kopf_aktion_null = bool(kopf_aktion_null)
+        # Das Training baut die Beobachtung, bevor es die letzten drei Aktionen weiterschiebt (joystick.py, step): die Policy sieht
+        # dort die vorletzte Aktion als neueste. Die Runtime schiebt sofort. True = Reihenfolge wie im Training.
+        self.aktion_wie_training = bool(aktion_wie_training)
         rl.hwi, rl.imu, rl.feet_contacts, rl.num_dofs = hwi, imu, fuesse, 14
         rl.init_pos = list(hwi.init_pos.values())
         self.rl, self.policy, self.prm, self.scale, self.versatz, self.filter = rl, Rechner(policy, frist), prm, action_scale, phase_versatz, filter_
@@ -587,6 +593,7 @@ class Laeufer:
         import numpy as np
         rl = self.rl
         rl.last_action = np.zeros(14); rl.last_last_action = np.zeros(14); rl.last_last_last_action = np.zeros(14)
+        self.aktion_wartet = np.zeros(14)              # nur bei aktion_wie_training: kommt erst nach der nächsten Beobachtung in den Verlauf
         rl.motor_targets = np.array([(ziel or {}).get(n, p) for n, p in zip(rl.hwi.joints, rl.init_pos)], dtype=float)
         self.imu_alt = 0; self.roh.leeren()
         rl.last_commands = [0.0] * 7
@@ -638,7 +645,9 @@ class Laeufer:
         rl.imitation_i = (rl.imitation_i + 1.0 + self.versatz) % n
         rl.imitation_phase = np.array([np.cos(rl.imitation_i / n * 2 * np.pi), np.sin(rl.imitation_i / n * 2 * np.pi)])
         if self.kopf_aktion_null: a[5:9] = 0.0
-        rl.last_last_last_action, rl.last_last_action, rl.last_action = rl.last_last_action.copy(), rl.last_action.copy(), a.copy()
+        neueste = a
+        if self.aktion_wie_training: neueste, self.aktion_wartet = self.aktion_wartet, a.copy()
+        rl.last_last_last_action, rl.last_last_action, rl.last_action = rl.last_last_action.copy(), rl.last_action.copy(), neueste.copy()
         ziel = np.array(rl.init_pos) + a * self.scale
         if self.filter is not None:
             self.filter.push(ziel); gefiltert = self.filter.get_filtered_action()
@@ -957,7 +966,8 @@ class PiHardware:
                 l = Laeufer(RLWalk, self.hwi, self.imu, self.fuesse, OnnxInfer(pfad(k["modell"]), awd=True), PolyReferenceMotion(pfad(k["polynom"])),
                                k["action_scale"], self.hwi.duck_config.phase_frequency_factor_offset if k.get("phase_versatz") is None else k["phase_versatz"], filt, begrenzen=self._begrenzen,
                                max_rad_s=k.get("max_motor_rad_s"), takt_hz=k["takt_hz"], kopf_aktion_null=k.get("kopf_aktion_null", False),
-                               frist=k.get("policy_frist_s", POLICY_FRIST_S), gleich_s=k.get("lage_gleich_s", 0.0))
+                               frist=k.get("policy_frist_s", POLICY_FRIST_S), gleich_s=k.get("lage_gleich_s", 0.0),
+                               aktion_wie_training=k.get("aktion_wie_training", False))
                 try: l.vorrechnen()
                 except Exception: l.policy.beenden(); raise
                 return l

@@ -251,6 +251,7 @@ def paket():
     soll = {"herzschlag_auslauf_s": 2.0, "akku_auslauf_s": 2.0, "anfahr_rampe": {"vx": 0.3, "vy": 0.3, "wz": 2.0}, "lage_weg_stromlos_s": None, "kopf_aktion_null": True,
             "max_motor_rad_s": 5.24}
     check("Auslauf, Rampe, Kopf-Ausgänge und Tempogrenze wie entschieden", all(k[n] == w for n, w in soll.items()), {n: k[n] for n in soll})
+    check("Aktionsverlauf wie im Training: ab Werk aus, nicht im Dashboard", k["aktion_wie_training"] is False and "aktion_wie_training" not in E.SCHEMA, k.get("aktion_wie_training"))
     check("die Policy aus „modell“ liegt im Ordner", os.path.exists(os.path.join(HIER, os.path.basename(k["modell"]))), k["modell"])
 
 

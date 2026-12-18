@@ -343,6 +343,44 @@ def main():
     L4.schritt([0.0] * 7)
     check("Ohne Einstellung wie bisher: Kopf-Ausgänge bleiben, keine Tempogrenze", np.all(L4.rl.last_action == 0.8), list(L4.rl.last_action))
 
+    print("\nAktionsverlauf wie im Training (aktion_wie_training)")
+
+    def verlauf(**mehr):
+        """→ was die Policy in jedem Takt als letzte, vorletzte und drittletzte Aktion sieht. Takt i gibt i + 1 aus."""
+        class RLv:
+            def get_obs(s): gesehen.append(tuple(float(x[0]) for x in (s.last_action, s.last_last_action, s.last_last_last_action))); return np.zeros(6)
+
+        class Zaehler:
+            def infer(s, obs): s.n = getattr(s, "n", 0) + 1; return np.full(14, float(s.n))
+        gesehen = []
+        l = R.Laeufer(RLv, hwi, object(), object(), Zaehler(), types.SimpleNamespace(nb_steps_in_period=27), 0.0, 0.0, begrenzen=hw._begrenzen, **mehr)
+        ziele = [l.rechnen([0.0] * 7) for _ in range(6)]
+        return l, gesehen, ziele
+
+    def training(takte):
+        """Nachbau von joystick.py step: Aktion wirkt, Beobachtung, dann weiterschieben."""
+        la = lla = llla = 0.0; aus = [(la, lla, llla)]
+        for i in range(1, takte): aus.append((la, lla, llla)); la, lla, llla = float(i), la, lla
+        return aus
+    l_aus, g_aus, z_aus = verlauf()
+    l_an, g_an, z_an = verlauf(aktion_wie_training=True)
+    check("ab Werk: letzte Aktion sofort sichtbar, wie bisher", g_aus == [(0, 0, 0), (1, 0, 0), (2, 1, 0), (3, 2, 1), (4, 3, 2), (5, 4, 3)], g_aus)
+    check("eingeschaltet: genau der Verlauf des Trainings, einen Takt älter", g_an == training(6) and g_an[1:] == g_aus[:-1], (g_an, training(6)))
+    check("die Ziele an die Servos hängen nicht am Schalter", z_aus == z_an)
+    l_an.zuruecksetzen()
+    check("Zurücksetzen leert auch die wartende Aktion", not l_an.aktion_wartet.any() and not l_an.rl.last_action.any())
+    l5 = R.Laeufer(RL, hwi, object(), object(), PolKopf(), types.SimpleNamespace(nb_steps_in_period=27), 0.25, 0.0, kopf_aktion_null=True, aktion_wie_training=True)
+    l5.schritt([0.0] * 7); l5.schritt([0.0] * 7)
+    check("Kopf-Ausgänge gehen auch dann als 0 in den Verlauf", np.all(l5.rl.last_action[5:9] == 0.0) and np.all(l5.rl.last_action[:5] == 0.8), list(l5.rl.last_action))
+
+    class PolDannNaN:
+        def infer(s, obs): s.n = getattr(s, "n", 0) + 1; return np.full(14, 0.8 if s.n == 1 else np.nan)
+    l6 = R.Laeufer(RL, hwi, object(), object(), PolDannNaN(), types.SimpleNamespace(nb_steps_in_period=27), 0.25, 0.0, aktion_wie_training=True)
+    l6.schritt([0.0] * 7); l6.schritt([0.0] * 7)
+    check("Eine ungültige Ausgabe ändert den Verlauf nicht", not l6.rl.last_action.any() and np.all(l6.aktion_wartet == 0.8), list(l6.aktion_wartet))
+    q_rm = open(os.path.join(HIER, "rueckenmark.py"), encoding="utf-8").read()
+    check("Einstellung kommt aus rueckenmark.json, fehlt sie: aus", 'aktion_wie_training=k.get("aktion_wie_training", False)' in q_rm)
+
     print("\nGelenk-Datei nur bei stromlosen Servos neu lesen")
     hw.anwenden("stand", (0, 0, 0), (0, 0, 0, 0), t + 0.2)
     G.speichern(datei, gueltig({"right_knee": 9.0})); os.utime(datei, (2, 2)); hw.gelenke_laden()

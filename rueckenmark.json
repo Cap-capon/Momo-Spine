@@ -38,6 +38,7 @@
   "action_scale": 0.25,
   "max_motor_rad_s": 5.24,
   "kopf_aktion_null": true,
+  "aktion_wie_training": false,
   "filter_hz": null,
   "kp": 30,
   "kp_kopf": 8,

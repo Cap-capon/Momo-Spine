@@ -3,6 +3,7 @@
 # Findet der Pi den Sensor danach nicht, stellt das Skript den alten Stand selbst wieder her.   Zurück: … Momo-Sensor-Anschluss.command zurueck
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
+mkdir -p "$HOME/Momo_Berichte"
 ZIEL="${MOMO_PI:-momo@momo-pi.local}"; TUN="${1:-an}"; STECK="$HOME/.ssh/momo-sensor-$$"
 SSH_OPT=(-o ControlMaster=auto -o "ControlPath=$STECK" -o ControlPersist=900 -o ConnectTimeout=10)
 pi() { command ssh -q "${SSH_OPT[@]}" "$ZIEL" "$@"; }
@@ -41,8 +42,8 @@ if [ $gefunden = 0 ]; then
   wurzel "python3 $PFAD zurueck" && neustart; ende "Alter Stand ist wieder eingetragen. Bitte schreib mir das im Chat."
 fi
 echo " ✓ Sensor gefunden"; echo " Ich messe jetzt rund eine Minute nach. Momo bitte nicht anfassen."; sleep "${PAUSE:-10}"
-ERG="../protokolle/sensor_messung_$(date +%Y-%m-%d_%H%M%S).json"
+ERG="$HOME/Momo_Berichte/sensor_messung_$(date +%Y-%m-%d_%H%M%S).json"
 if pi "python3 -" < sensor_messung.py > "$ERG" && W="$(python3 sensor_bitfehler.py "$ERG")"; then
-  echo; echo " ✓ Fertig. Falsche Sprünge: ${W% *} % (vorher 36 %). Schreib im Chat „gemessen“."
+  echo; echo " ✓ Fertig. Falsche Sprünge: ${W% *} % (vorher 36 %). Ergebnis: $ZIEL"
 else echo; echo " Umgestellt, aber die Messung hat nicht geklappt. Bitte schreib mir das im Chat."; fi
 echo; read -rp " Fenster kann zu. "

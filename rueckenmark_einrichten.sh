@@ -5,6 +5,7 @@ HIER="$(cd "$(dirname "$0")" && pwd)"
 STEUER="$HOME/.ssh/momo-pi-%r@%h:%p"
 SSH_OPT=(-o ControlMaster=auto -o "ControlPath=$STEUER" -o ControlPersist=120)
 [ -n "$MOMO_SPRUNG" ] && SSH_OPT+=(-o "ProxyJump=$MOMO_SPRUNG")
+md5q() { if command -v md5 >/dev/null; then md5 -q "$1"; else md5sum "$1" | cut -d" " -f1; fi; }   # macOS oder Linux
 ssh() { command ssh "${SSH_OPT[@]}" "$@"; }
 scp() { command scp "${SSH_OPT[@]}" "$@"; }
 mkdir -p "$HOME/.ssh"
@@ -14,7 +15,7 @@ MODELL="$HIER/modelle/BEST_WALK_ONNX_2.onnx"   # GitHub-Paket: Policy liegt dane
 LAUF="$HIER/$(python3 -c 'import json,os,sys; print(os.path.basename(json.load(open(sys.argv[1]))["modell"]))' "$HIER/rueckenmark.json")"
 [ "$(basename "$LAUF")" = "$(basename "$MODELL")" ] && LAUF="$MODELL"
 DATEIEN=(rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service)   # momo_gelenke.json, momo_einstellungen.json, imu_calib_data.pkl nie: kommen vom Dashboard
-VITAL="$HIER/../inbetriebnahme/vital.py"           # dieselbe Datei wie auf dem Jetson; auf dem Pi mit --dienst nur Grundwerte
+VITAL="$HIER/vital.py"           # dieselbe Datei wie auf dem Jetson; auf dem Pi mit --dienst nur Grundwerte
 cd "$HIER"
 for d in "${DATEIEN[@]}"; do test -f "$d" || { echo "fehlt: $d"; exit 1; }; done
 test -f "$MODELL" || { echo "fehlt: $MODELL"; exit 1; }
@@ -25,7 +26,7 @@ ssh "$ZIEL" "mkdir -p ~/momo/rueckenmark ~/momo/modelle"
 scp -q "${DATEIEN[@]}" "$VITAL" "$ZIEL:momo/rueckenmark/"
 scp -q "$MODELL" "$LAUF" "$ZIEL:momo/modelle/"
 echo "=== Prüfsummen vergleichen"
-SOLL=$(cd "$HIER" && for d in "${DATEIEN[@]}"; do md5 -q "$d"; done; md5 -q "$VITAL"; md5 -q "$MODELL"; md5 -q "$LAUF")
+SOLL=$(cd "$HIER" && for d in "${DATEIEN[@]}"; do md5q "$d"; done; md5q "$VITAL"; md5q "$MODELL"; md5q "$LAUF")
 IST=$(ssh "$ZIEL" 'cd ~/momo/rueckenmark && for d in rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service vital.py; do md5sum "$d" | cut -d" " -f1; done; md5sum ~/momo/modelle/BEST_WALK_ONNX_2.onnx | cut -d" " -f1; md5sum ~/momo/modelle/'"$(basename "$LAUF")"' | cut -d" " -f1')
 [ "$SOLL" = "$IST" ] || { echo "Prüfsummen stimmen NICHT überein:"; paste <(echo "$SOLL") <(echo "$IST"); exit 1; }
 echo "    alle $(( ${#DATEIEN[@]} + 3 )) Dateien gleich"

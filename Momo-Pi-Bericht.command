@@ -1,7 +1,7 @@
 #!/bin/bash
 # Doppelklick: holt vom Pi den Bericht, warum das Rückenmark nicht startet. Liest nur, ändert und startet nichts.
 cd "$(dirname "$0")" || exit 1
-Z="$HOME/Unreal/Momo_Videos/roh/pi_bericht_$(date +%H%M%S).txt"; mkdir -p "$(dirname "$Z")"
+Z="$HOME/Momo_Berichte/pi_bericht_$(date +%H%M%S).txt"; mkdir -p "$(dirname "$Z")"
 echo "Bericht vom Pi holen. Es wird nur gelesen. Passwort des Pi:"
 ssh momo@momo-pi.local 'J="journalctl --no-pager -o short-iso"; sudo -n true 2>/dev/null && J="sudo -n $J"
 echo "== Zustand"; systemctl status momo-rueckenmark --no-pager -l | head -25

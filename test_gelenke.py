@@ -3,6 +3,9 @@
     python3 09_code/rueckenmark/test_gelenke.py
 Mit nachgestelltem Servo-Bus (wie HWI der Runtime v2: joints, init_pos, joints_offsets, set_position_all addiert den Versatz).
 """
+import os as _os, sys as _sys
+if not _os.path.isdir(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "inbetriebnahme")):
+    print("übersprungen: braucht Momo-Dashboard als Ordner „inbetriebnahme“ daneben (README, Installation)"); _sys.exit(0)
 import importlib.util
 import json
 import math

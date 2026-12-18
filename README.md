@@ -39,7 +39,7 @@ Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten 
 | `rueckenmark.json` | Einstellungen (nur hier ändern, das Einrichtungsskript überschreibt die Fassung auf dem Pi) |
 | `duck_config.json` | Konfiguration für die Runtime des Originals (Gelenk-Versätze) |
 | `momo-rueckenmark.service` | Systemdienst: startet beim Einschalten, nach einem Absturz neu |
-| `rueckenmark_einrichten.sh` | am Mac: kopiert alles auf den Pi, vergleicht Prüfsummen, schaltet den Dienst ein |
+| `rueckenmark_einrichten.sh` | am Mac oder unter Linux: kopiert alles auf den Pi, vergleicht Prüfsummen, schaltet den Dienst ein |
 | `modelle/BEST_WALK_ONNX_2.onnx` | Laufpolicy des Originals (Open Duck Mini v2, Apache 2.0) |
 | `docs/Schnittstellen_Protokoll.md` | Protokoll Gehirn ↔ Rückenmark und Gehirn ↔ Gesicht (Version 0.8) |
 | `LIESMICH.md` | Kurzanleitung, Verhalten, was vor dem ersten Einschalten gemessen werden muss |
@@ -47,7 +47,7 @@ Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten 
 ## Was es tut
 
 - Nimmt Befehle vom Jetson an (`cmd` mindestens 5 Hz, `gesture`) und meldet 20-mal je Sekunde den Zustand (`state`), dazu `event` und beim Start `ready`.
-- Läuft mit der Policy des Originals über die [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (Branch v2). Servo-Bus, Lagesensor, Fußschalter und ONNX kommen aus der Runtime.
+- Rechnet die Policy auf dem Pi über die [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (Branch v2). Servo-Bus, Lagesensor, Fußschalter und ONNX kommen aus der Runtime.
 - Reflexe ohne den Jetson: 500 ms ohne Befehl → stehen; STOP-Leitung vom Front-Sensor → stehen; über 50° gekippt → Servos stromlos; Akku unter 10 % → nicht mehr laufen. Nach einem Reflex läuft Momo erst wieder nach einer bewussten Freigabe durch den Jetson.
 - Startet ohne Drehmoment. Kopfposen und Gesten bleiben in den Gelenkgrenzen.
 - **Laufen ist ab Werk aus** (`laufen_frei: false`): Die Policy des Originals ist für dessen Gewicht trainiert, Momo ist schwerer. Freigeben erst nach Versuchen auf dem Prüfstand und mit eigener Policy aus [Momo-Studio](https://github.com/Cap-capon/Momo-Studio).
@@ -56,7 +56,7 @@ Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten 
 
 Auf dem Pi: Raspberry Pi OS (Legacy, 64-bit) Lite, I²C und UART an, serielle Konsole und Bluetooth aus, die
 [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (Branch v2) in `~/Open_Duck_Mini_Runtime`
-mit der Umgebung `~/duck-venv`, Benutzer `momo`. Dann am Mac:
+mit der Umgebung `~/duck-venv`, Benutzer `momo`. Dann am eigenen Rechner (macOS oder Linux):
 
 ```bash
 bash rueckenmark_einrichten.sh <adresse-des-pi>
@@ -133,7 +133,7 @@ Code comments and file names are German (*Rückenmark* = spinal cord). Project o
 
 - **The spine program:** runs on a Raspberry Pi Zero 2 W in the body, controls legs and neck, keeps balance and triggers
   reflexes, even if the brain hangs.
-- **Setup from a Mac** with one script, systemd unit for autostart, mock mode to try it without hardware.
+- **Setup from macOS or Linux** with one script, systemd unit for autostart, mock mode to try it without hardware.
 - **Interface protocol** between brain, spine and face.
 - **The original's walking policy** (Open Duck Mini v2) for testing.
 
@@ -141,7 +141,7 @@ Requirements: Raspberry Pi Zero 2 W(H), Adafruit BNO055, foot switches, INA226, 
 [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime). Code comments are German.
 
 **Status:** walking is disabled by default. Momo is heavier than the original; Momo's own walking policy is being trained in
-[Momo-Studio](https://github.com/Cap-capon/Momo-Studio) and is not included yet.
+Momo-Studio and is not included yet.
 
 **Standing model gleich53 (17 Dec 2026):** `momo_v1_gleich53_19M7.onnx` is set in `rueckenmark.json` (`policy_nur_stehen: true`).
 It is for standing and balancing only, not walking, and **not yet confirmed on the real robot**. It counts as tested only after the standing test on the device.
@@ -154,7 +154,7 @@ It is for standing and balancing only, not walking, and **not yet confirmed on t
 
 **Contents:** `rueckenmark.py` (control, reflexes, battery, head, link to the Jetson, policy step, hardware-free mock mode),
 `rueckenmark.json` (settings), `duck_config.json` (original runtime config), `momo-rueckenmark.service` (systemd unit),
-`rueckenmark_einrichten.sh` (deploy from a Mac), `modelle/BEST_WALK_ONNX_2.onnx` (walking policy of the original),
+`rueckenmark_einrichten.sh` (deploy from macOS or Linux), `modelle/BEST_WALK_ONNX_2.onnx` (walking policy of the original),
 `docs/Schnittstellen_Protokoll.md` (brain ↔ spine and brain ↔ face protocol, German).
 
 **Behaviour:** accepts `cmd` (at least 5 Hz) and `gesture`, reports `state` at 20 Hz. Reflexes without the Jetson: 500 ms
@@ -165,7 +165,7 @@ for the original's weight; Momo is heavier. Enable only after test-stand trials 
 
 **Setup:** Raspberry Pi OS (Legacy, 64-bit) Lite with I²C and UART enabled, serial console and Bluetooth off,
 [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (branch v2) in `~/Open_Duck_Mini_Runtime` with
-`~/duck-venv`, user `momo`; then `bash rueckenmark_einrichten.sh <pi-address>` on the Mac. Try without hardware:
+`~/duck-venv`, user `momo`; then `bash rueckenmark_einrichten.sh <pi-address>` on your computer (macOS or Linux). Try without hardware:
 `python3 rueckenmark.py --attrappe`. Measure head signs, IMU axes, stand pose, fall angle and joint offsets before the first
 power-on with legs.
 

@@ -633,6 +633,39 @@ def r12_verstreut_und_nan():
         check(f"Lagesensor liefert {v}: gilt als keine Lage, Stehpose und Sperre", f.hw.lage_wert is None and f.rm.st.sperre == "ausfall", (f.hw.lage_wert, f.rm.st.sperre))
 
 
+@fall
+def r13_beine_spueren():
+    print("R13 Beine spüren (1.3.18): Stellung in jeder fünften state-Meldung, selbst lesen nur stromlos und nie langsam wiederholt")
+    def mitschreiben(f):
+        z = []; f.rm.l.senden = lambda m, z=z: z.append(m) if m["t"] == "state" else None; return z
+    f = Fall(laufen=True); zust = mitschreiben(f); f.takte(2.0)
+    mit = [m for m in zust if "beine" in m]
+    check("Laufen: etwa 4 Meldungen je s mit allen 10 Beinen und Ziel (Lesung der Policy)",
+          6 <= len(mit) <= 10 and all(len(m["beine"]) == 10 and len(m.get("beine_ziel") or {}) == 10 and m["beine_alter"] <= 0.6 for m in mit),
+          (len(mit), mit[:1]))
+    ist, ziel = mit[-1]["beine"], mit[-1]["beine_ziel"]
+    check("Laufen: Ist nahe am Ziel, Grad", all(abs(ist[n] - ziel[n]) < 15 for n in ist), (ist, ziel))
+    f = Fall(laufen=False); f.takte(5.0); n0 = [0]; echt = Hwi.get_present_positions
+    def zaehlen(s_, ignore=()): n0[0] += 1; return echt(s_)
+    Hwi.get_present_positions = zaehlen
+    try: zust = mitschreiben(f); f.takte(3.0)
+    finally: Hwi.get_present_positions = echt
+    check("Stand mit Kraft: liest nie selbst (stummer Servo hielte die Reflexe an)", n0[0] == 0, n0[0])
+    f = Fall(laufen=False); f.mode = "torque_off"; f.takte(3.0); zust = mitschreiben(f); f.takte(1.0)
+    mit = [m for m in zust if m.get("beine")]
+    check("stromlos: Stellung ja, Ziel None", mit and all(m["beine_ziel"] is None for m in mit), mit[:1])
+    n0[0] = 0
+    def langsam(s_, ignore=()): n0[0] += 1; time.sleep(0.05); return echt(s_)
+    Hwi.get_present_positions = langsam
+    try:
+        for _ in range(4): f.hw.bein_ist = None; f.takte(0.75)          # Uhr der Lesung ist echt, der Takt nachgestellt: alt erzwingen
+    finally: Hwi.get_present_positions = echt
+    check("stromlos: langsames Lesen → einmal, dann bis zum neuen Bus nicht mehr", n0[0] == 1, n0[0])
+    f = Fall(laufen=False); f.mode = "torque_off"; f.takte(3.0); n0[0] = 0; Hwi.get_present_positions = zaehlen
+    try: f.ein.append({"t": "werkstatt", "op": "lesen"}); f.hw.bein_ist = None; f.takte(1.5)
+    finally: Hwi.get_present_positions = echt
+    check("Dashboard liest Gelenke: Rückenmark liest nicht zusätzlich selbst", n0[0] == 0, n0[0])
+
 def main():
     for f in FAELLE:
         try: f()

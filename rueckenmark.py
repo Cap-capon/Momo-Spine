@@ -35,6 +35,14 @@ Was es tut
   - systemd überwacht den Takt (seit 1.3.3, WatchdogSec): bleibt er hängen, beendet es das Programm, `stromlos.py` schaltet die
     Servos ab und das Programm startet neu.
 
+  - Beine spüren: Jede fünfte `state`-Meldung trägt die gelesene
+    Stellung der 10 Bein-Gelenke (`beine`, Grad wie im Bauplan), bei Kraft das gestellte Ziel (`beine_ziel`), das Alter der Lesung
+    (`beine_alter`, s), `beine_seq` und `beine_einschalt` (fährt gerade in die Stehpose). Beim Laufen liest die Policy die Beine
+    ohnehin in jedem Takt (hier nur mitgeschrieben). Selbst liest das Rückenmark sie nur stromlos (höchstens alle BEIN_LESEN_S),
+    nie mit Kraft (ein stummer Servo hielte den Takt bis 1 s an und damit die Reflexe), nie in der Werkstatt oder während das
+    Dashboard Gelenke liest. Dauert ein Lesen länger als BEIN_LANGSAM_S oder schlägt es fehl, liest es bis zum nächsten neuen Bus
+    nicht mehr selbst. Nur lesen: an Zielen und Reflexen ändert sich nichts.
+
 Sicherheit: Laufen und Reflexe hängen nie an der KI. Der Not-Aus (XT60-Brücke) schaltet den ganzen Roboter ab.
 Laufen ist ab Werk aus (`laufen_frei` in rueckenmark.json): Die Policy des Originals ist für dessen Gewicht trainiert, Momo
 ist schwerer. Freigeben erst nach Versuchen auf dem Prüfstand.
@@ -59,7 +67,7 @@ if HIER not in sys.path: sys.path.insert(0, HIER)
 import gelenke as G                                  # noqa: E402  (nur Standardbibliothek)
 import lage as L                                     # noqa: E402
 import eigene_einstellungen as E                     # noqa: E402
-FW = "1.3.17"
+FW = "1.3.18"
 MODI = ("stand", "walk", "sit", "crouch", "pause", "torque_off")
 GESTEN = ("nod", "shake", "tilt_left", "tilt_right", "look_up", "look_down", "recoil")
 KOPF_GRENZEN = {"neck_pitch": (-20, 35), "head_pitch": (-40, 45), "head_yaw": (-35, 35), "head_roll": (-30, 30)}
@@ -69,6 +77,10 @@ POLICY_LUECKE = 5                          # ab so vielen Takten ohne brauchbare
 WERK_NACH_S = 1.5                          # Werkstatt: so lange am Ende den Start halten, bis das Gelenk dort ist
 BUS_FOLGE = 5                              # ab so vielen Busfehlern hintereinander neu verbinden, vorher im nächsten Takt wiederholen
 POLICY_FRIST_S = 0.2                       # so lange wartet der Takt auf die Policy: wie sturz_halte_s, der Sturzreflex kommt kaum später
+BEIN_LESEN_S = 0.5                         # Beine spüren (1.3.18): im Stand/stromlos höchstens so oft selbst lesen
+BEIN_LANGSAM_S = 0.03                      # dauert ein Lesen länger (stummer Servo, Busfehler): bis zum neuen Bus nicht mehr selbst lesen
+BEIN_WERK_S = 2.0                          # so lange nach einem Werkstatt-„lesen“ nicht selbst lesen (Dashboard richtet ein)
+BEIN_MELDEN_JEDE = 5                       # jede fünfte state-Meldung trägt die Beine (bei zustand_hz 20: 4-mal je Sekunde)
 POLICY_VOR_S = 10.0                        # Probelauf beim Laden, stromlos: ONNX Runtime legt dabei ihre Puffer an
 SCHLECHT_FENSTER, SCHLECHT_MAX = 50, 10    # so viele schlechte von so vielen Takten: auch verstreut heißt das, er läuft nicht geregelt
 STUMM_WDH_S = 3.0                          # so oft wird beim Einrichten ein stummer Servo noch einmal gefragt
@@ -863,6 +875,8 @@ class PiHardware:
         self.neustart_bei = None                                   # Dashboard: nach dem Speichern von Einstellungen neu starten
         self.hals_jetson = bool(k.get("hals_am_jetson", False))     # 1.2.0: Hals und Kopf am Jetson
         self.pflicht = G.BEINE if self.hals_jetson else G.RUECKENMARK
+        self.bein_ist, self.bein_selbst_aus = None, False          # (Zeit, {Gelenk: rad}) der letzten Lesung; nach Fehler/langsam: aus bis neuer Bus
+        self.werk_lesen_t = -math.inf                              # letztes Werkstatt-„lesen“ vom Dashboard
         self.kopf_jetson = KopfVomJetson(k.get("kopf_frisch_s", 0.5))
         sk = pfad(k["runtime_skripte"])
         if sk not in sys.path: sys.path.insert(0, sk)
@@ -965,10 +979,45 @@ class PiHardware:
     def hwi_vorbereiten(self, h):
         """Hals am Jetson: den Bus der HWI auf die Bein-Servos beschränken; darüber die Drehrichtung (einmal je HWI)."""
         if isinstance(h.io, RichtungIO): return h
+        self.bein_selbst_aus = False                   # neuer Bus: Beine wieder selbst lesen dürfen (1.3.18)
         if self.hals_jetson:
             h.io = BeinIO(h.io, {h.joints[n]: n for n in G.HALS if n in h.joints}, self.kopf_jetson)
         h.io = RichtungIO(h.io)
+        def lesen_und_merken(*a, **kw):                # 1.3.18: jede Lesung (auch die der Policy) für „Beine spüren“ merken
+            r = type(h).get_present_positions(h, *a, **kw)      # über die Klasse: genau wie ohne Hülle
+            try:
+                if r is not None and len(r) == len(h.joints) and all(math.isfinite(float(v)) for v in r):
+                    self.bein_ist = (time.monotonic(), {n: float(v) for n, v in zip(h.joints, r)})
+            except Exception: pass
+            return r
+        h.get_present_positions = lesen_und_merken
         return h
+
+    def beine_melden(self, jetzt, modus):
+        """Beine spüren (1.3.18): {"beine": {Gelenk: Grad}, "beine_alter": s[, "beine_ziel": {Gelenk: Grad}]} oder None. Liest im Stand
+        und stromlos selbst (höchstens alle BEIN_LESEN_S, nie in der Werkstatt, beim Einschalten oder nach einem langsamen Lesen)."""
+        h = self.hwi
+        if h is None: return None
+        t_ = time.monotonic()
+        if ((self.bein_ist is None or t_ - self.bein_ist[0] > BEIN_LESEN_S) and modus == "torque_off" and not self.dreh
+                and not self.werk and self.werk_einzeln is None and jetzt - self.werk_lesen_t >= BEIN_WERK_S
+                and not self.bus_folge and not self.bein_selbst_aus):
+            try:
+                h.get_present_positions()
+                if time.monotonic() - t_ > BEIN_LANGSAM_S: self.bein_selbst_aus = True
+            except ENDE: raise
+            except Exception: self.bein_selbst_aus = True
+            except BaseException as e: self.bein_selbst_aus = True; self._bus_kaputt(e)      # PanicException aus rustypot: Bus unbrauchbar
+        if self.bein_ist is None: return None
+        alter = time.monotonic() - self.bein_ist[0]
+        if alter > 2.0: return None
+        ist = self.bein_ist[1]
+        aus = {"beine": {n: round(math.degrees(ist[n]), 1) for n in G.BEINE if n in ist}, "beine_alter": round(alter, 2)}
+        # Ziel immer mitschicken (None = ohne Kraft): der Jetson führt den Zustand mit update() weiter, ein altes Ziel bliebe sonst stehen
+        aus["beine_ziel"] = ({n: round(math.degrees(self.ziel[n]), 1) for n in G.BEINE if n in self.ziel}
+                             if self.dreh and self.ziel and modus != "torque_off" else None)
+        aus["beine_einschalt"] = bool(self.einschalt or self.ein_phase is not None)
+        return aus
 
     def kopf_melden(self, m, jetzt):
         """Kopf-Meldung vom Jetson. → [Ereignisse]."""
@@ -1504,6 +1553,7 @@ class Rueckenmark:
         neu = self.l.lesen()
         # Vom Werkstatt-Lesen nur das jüngste: bei stummem Servo dauert jedes 1 s, gestaut hielten sie den Takt länger an als WatchdogSec.
         lesen = [i for i, m in enumerate(neu) if m.get("t") == "werkstatt" and m.get("op") == "lesen"]
+        if lesen: self.hw.werk_lesen_t = jetzt                  # 1.3.18: dann liest beine_melden nicht selbst
         for i in reversed(lesen[:-1]): del neu[i]
         for m in neu:
             # Jede Nachricht für sich: eine kaputte darf weder die übrigen (torque_off) noch die Reflexe dieses Takts verhindern.
@@ -1568,6 +1618,16 @@ class Rueckenmark:
 
     def zustand(self, modus, lage, ak, jetzt):
         r = lambda x: None if x is None else round(x, 3)
+        z = self._zustand(modus, lage, ak, jetzt, r)
+        b = getattr(self.hw, "beine_melden", None)
+        if b is not None and self.seq % BEIN_MELDEN_JEDE == 0:       # 1.3.18: Beine spüren (nur lesen)
+            try: extra = b(jetzt, modus)
+            except ENDE: raise
+            except BaseException: extra = None
+            if extra: z.update(extra, beine_seq=self.seq)
+        return z
+
+    def _zustand(self, modus, lage, ak, jetzt, r):
         return {"t": "state", "seq": self.seq, "mode": modus,
                 "imu": None if lage is None else {"roll": r(lage[0]), "pitch": r(lage[1]), "yaw": r(lage[2])},
                 "feet": self.hw.fuesse_lesen(), "bat": None if not ak else {"v": round(ak[0], 2), "a": round(ak[1], 2)},

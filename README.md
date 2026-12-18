@@ -2,6 +2,24 @@
 
 **Deutsch** · [English](#english) (English version below)
 
+> **Update auf Rückenmark 1.3.22, bitte einspielen.** Betroffen sind alle, die Version 1.3.18 oder 1.3.19 auf dem Pi haben.
+>
+> Momo ist unser erster Roboter und gehört längst zur Familie. Wir bauen und testen ihn weiter, und was wir dabei finden, geben wir
+> hier weiter. Diesmal war es die Leitung zu den Beinservos: Riss sie kurz ab, konnte das Programm sie nicht wieder öffnen. Die Beine
+> reagierten dann nicht mehr, bis das Rückenmark neu gestartet wurde.
+>
+> Das ändert sich mit dem Update:
+> - Die Servoleitung öffnet sich nach einer Störung von selbst wieder. Das Dashboard zeigt an, wenn sie fehlt.
+>   Geprüft ist das bisher mit nachgestellten Servos am Rechner, eine echte Störung hatte Momo damit noch nicht.
+> - „Laufen erlauben“, „Hochheben stoppt das Laufen“ und „Hindernis-Sensor vorn“ lassen sich umschalten, ohne dass die Beine stromlos werden.
+> - Die Regelung hält beim Balancieren ihren Takt. Vorher kam jeder zehnte Schritt zu spät, an Momo gemessen ist es jetzt 1 von 3000.
+> - Unter 20 % Akku läuft Momo nicht mehr los (bisher 10 %).
+> - Der Lagesensor lässt sich auf 0 stellen, wenn er leicht schief sitzt.
+>
+> So geht es: Momo in den Ständer setzen, beide Repos neu holen (`git pull`) und `bash inbetriebnahme/momo_update.sh` starten. Das
+> Skript fragt einmal nach dem Passwort. Bis dahin hilft bei stummen Beinen ein Neustart auf dem Pi:
+> `sudo systemctl restart momo-rueckenmark`. Halte Momo dabei fest, die Beine werden stromlos.
+
 Momo-Spine ist das Rückenmark (englisch *spine*) von Momo, einem zweibeinigen Roboter auf Basis von
 [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini): das Programm auf dem Raspberry Pi Zero 2 W im Rumpf.
 Es lässt Momo laufen, hält das Gleichgewicht und löst Reflexe aus, ohne den Jetson. Mit dem Gehirn
@@ -48,7 +66,7 @@ Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten 
 
 - Nimmt Befehle vom Jetson an (`cmd` mindestens 5 Hz, `gesture`) und meldet 20-mal je Sekunde den Zustand (`state`), dazu `event` und beim Start `ready`.
 - Rechnet die Policy auf dem Pi über die [Open_Duck_Mini_Runtime](https://github.com/apirrone/Open_Duck_Mini_Runtime) (Branch v2). Servo-Bus, Lagesensor, Fußschalter und ONNX kommen aus der Runtime.
-- Reflexe ohne den Jetson: 500 ms ohne Befehl → stehen; STOP-Leitung vom Front-Sensor → stehen; über 50° gekippt → Servos stromlos; Akku unter 10 % → nicht mehr laufen. Nach einem Reflex läuft Momo erst wieder nach einer bewussten Freigabe durch den Jetson.
+- Reflexe ohne den Jetson: 500 ms ohne Befehl → stehen; STOP-Leitung vom Front-Sensor → stehen; über 50° gekippt → Servos stromlos; Akku unter 20 % → nicht mehr laufen. Nach einem Reflex läuft Momo erst wieder nach einer bewussten Freigabe durch den Jetson.
 - Startet ohne Drehmoment. Kopfposen und Gesten bleiben in den Gelenkgrenzen.
 - **Laufen ist ab Werk aus** (`laufen_frei: false`): Die Policy des Originals ist für dessen Gewicht trainiert, Momo ist schwerer. Freigeben erst nach Versuchen auf dem Prüfstand und mit eigener Policy aus [Momo-Studio](https://github.com/Cap-capon/Momo-Studio).
 
@@ -133,6 +151,26 @@ Aufbau, Hardware, Videos, Anleitungen und Mitmachen: [Momo-Hardware](https://git
 <a id="english"></a>
 ## Momo-Spine (English)
 
+> **Please update to spine 1.3.22.** This concerns everyone running version 1.3.18 or 1.3.19 on the Pi.
+>
+> Momo is our first robot and has long been part of the family. We keep building and testing, and we share what we find here. This
+> time it was the line to the leg servos: after a short dropout the program could not open it again, and the legs stopped responding
+> until the spine was restarted.
+>
+> What the update changes:
+> - The servo line reopens by itself after a fault. The dashboard shows when it is missing.
+>   So far we have tested this with simulated servos on a computer; Momo has not had a real fault with it yet.
+> - "Laufen erlauben" (allow walking), "Hochheben stoppt das Laufen" (lifting stops walking) and "Hindernis-Sensor vorn"
+>   (front obstacle sensor) can be switched
+>   without cutting power to the legs.
+> - The control loop keeps its rate while he balances. Before, one step in ten came late; measured on Momo it is now 1 in 3000.
+> - Momo does not start walking below 20 % battery (previously 10 %).
+> - The motion sensor can be set to zero if it sits slightly tilted.
+>
+> How to: put Momo in his stand, pull both repos (`git pull`) and run `bash inbetriebnahme/momo_update.sh`. It asks for the password
+> once. Until then, if the legs stop responding, restart the spine on the Pi: `sudo systemctl restart momo-rueckenmark`. Hold Momo
+> while you do, the legs lose power.
+
 Momo-Spine is the spinal cord of Momo, a bipedal robot based on [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini):
 the program on the Raspberry Pi Zero 2 W in the body. It makes Momo walk, keeps balance and triggers reflexes without the
 Jetson, and talks to the brain ([Momo-Dashboard](https://github.com/Cap-capon/Momo-Dashboard)) over UART in JSON lines.
@@ -167,7 +205,7 @@ It is for standing and balancing only, not walking, and **not yet confirmed on t
 `docs/Schnittstellen_Protokoll.md` (brain ↔ spine and brain ↔ face protocol, German).
 
 **Behaviour:** accepts `cmd` (at least 5 Hz) and `gesture`, reports `state` at 20 Hz. Reflexes without the Jetson: 500 ms
-without a command → stand; STOP line from the front sensor → stand; tilted over 50° → servos off; battery below 10 % → no
+without a command → stand; STOP line from the front sensor → stand; tilted over 50° → servos off; battery below 20 % → no
 walking. Starts with torque off. **Walking is disabled by default** (`laufen_frei: false`): the original policy is trained
 for the original's weight; Momo is heavier. Enable only after test-stand trials with a policy trained in
 [Momo-Studio](https://github.com/Cap-capon/Momo-Studio).

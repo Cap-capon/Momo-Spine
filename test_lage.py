@@ -106,6 +106,25 @@ def main():
     k2 = E.anwenden(dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), policy_nur_stehen=False), ueber)
     check("die eigene Einstellung liegt über rueckenmark.json", k2["bno055_achsen"] == [1, 0, 2, 0, 1, 0] and k2["takt_hz"] == k["takt_hz"])
 
+    print("Nullabgleich")
+    import math
+    schief = [-0.64, -0.43, 10.02]
+    check("nur bei stromlosen Servos", werk({"op": "lage_null", "acc": schief}, "stand")["ok"] is False)
+    for falsch in (None, [0, 0, 0], [1, 2], [0, 0, float("nan")], [True, 0, 9.8], [3.0, 0, 9.0], [0, 0, -9.8]):
+        check(f"{falsch!r} abgelehnt", werk({"op": "lage_null", "acc": falsch})["ok"] is False)
+    r = werk({"op": "lage_null", "acc": schief}); m = hw.imu.null
+    g = L.drehen(m, schief)
+    check("gemessene Schräglage wird genau 0, Betrag bleibt", r["ok"] and abs(g[0]) < 1e-3 and abs(g[1]) < 1e-3 and abs(g[2] - math.hypot(*schief)) < 1e-3, (r, g))
+    check("reine Drehung: rechte Winkel, kein Spiegeln", all(abs(sum(m[i][n] * m[j][n] for n in range(3)) - (i == j)) < 1e-9 for i in range(3) for j in range(3))
+          and m[0][0] > 0.98 and m[1][1] > 0.98 and m[2][2] > 0.98, m)
+    check("steht in den eigenen Einstellungen, Einbaulage bleibt", set(E.laden(os.path.join(tmp, E.DATEI))[0]) == {"bno055_achsen", "lage_null"})
+    check("Lesen meldet ihn", werk({"op": "lage"})["null"] == r["null"])
+    check("gilt nach dem Neustart", E.anwenden(k, E.laden(os.path.join(tmp, E.DATEI))[0])["lage_null"] == r["null"])
+    check("ohne Abgleich bleiben die Werte gleich", L.drehen(None, [1, 2, 3]) == (1, 2, 3))
+    check("zurücknehmen", werk({"op": "lage_null", "aus": True})["ok"] and hw.imu.null is None and "lage_null" not in E.laden(os.path.join(tmp, E.DATEI))[0])
+    werk({"op": "lage_null", "acc": schief}); werk({"op": "lage_achsen", "achsen": [1, 0, 2, 0, 1, 0]})
+    check("neue Einbaulage löscht ihn", hw.imu.null is None and not hw.k["lage_null"] and set(E.laden(os.path.join(tmp, E.DATEI))[0]) == {"bno055_achsen"})
+
     print("Eigene Einstellungen laden")
     p = os.path.join(tmp, "kaputt.json")
     with open(p, "w") as f: json.dump({"_hinweis": "x", "bno055_achsen": [9, 9, 9, 0, 0, 0], "modell": "x.onnx", "laufen_frei": True}, f)
@@ -162,6 +181,24 @@ def einstellungen(tmp):
     with open(hand, "w") as f: json.dump({"kp": 40, "max_motor_rad_s": 7.0, "herzschlag_s": 0.8}, f)
     w, fe = E.laden(hand)
     check("von Hand eingetragene feste Werte gelten nicht", w == {"herzschlag_s": 0.8} and len(fe) == 2, (w, fe))
+    print("Schutzschalter gelten sofort (1.3.20)")
+    hw.neustart_bei = None
+    datei = os.path.join(tmp, E.DATEI)
+    vorher = E.laden(datei)[0]; R.EIGEN["werte"] = dict(vorher)
+    r = werk({"op": "einstellungen_setzen", "werte": {"hochgehoben_halt": True, "stop_leitung": False, "laufen_frei": True}}, "stand")
+    check("im Stehen gesetzt, gilt ohne Neustart", r["ok"] and r["neu_starten"] is False and hw.neustart_bei is None
+          and hw.k["hochgehoben_halt"] is True and hw.k["stop_leitung"] is False and hw.k["laufen_frei"] is True, r)
+    check("Policy noch nicht geladen: wird gemeldet", r["policy_fehlt"] is True, r)
+    g = E.laden(datei)[0]
+    check("gespeichert, die übrigen Werte bleiben", g["hochgehoben_halt"] is True and g["stick_glaetten"] == 0.2, g)
+    check("Steuerung nutzt dieselben Werte", R.Steuerung(hw.k).k is hw.k)
+    check("beim Laufen abgelehnt", werk({"op": "einstellungen_setzen", "werte": {"stop_leitung": True}}, "walk")["ok"] is False and hw.k["stop_leitung"] is False)
+    check("gemischt mit anderen Werten: nur stromlos", werk({"op": "einstellungen_setzen", "werte": {"stop_leitung": True, "herzschlag_s": 0.6}}, "stand")["ok"] is False)
+    r = werk({"op": "einstellungen_setzen", "werte": {"hochgehoben_halt": {"vorgabe": True}, "stop_leitung": {"vorgabe": True}, "laufen_frei": {"vorgabe": True}}}, "stand")
+    check("zurück auf Vorgabe wirkt auch sofort", r["ok"] and hw.k["hochgehoben_halt"] is False and hw.k["stop_leitung"] is True and hw.k["laufen_frei"] is False
+          and E.laden(datei)[0] == vorher, (r, hw.k["stop_leitung"]))
+    check("Lesen nennt die Sofort-Schalter", werk({"op": "einstellungen"}, "walk")["sofort"] == list(E.SOFORT))
+    R.EIGEN["werte"] = {}
     check("Neustart wird vorgemerkt", werk({"op": "neustart"})["ok"] and hw.neustart_bei is not None)
 
     out = []

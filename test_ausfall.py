@@ -139,7 +139,7 @@ class Fall:
     """Momo steht auf und läuft. takte() schickt weiter Befehle, solange funk an ist."""
     def __init__(s, laufen=True, sv=None, **mehr):
         s.sv, s.pol = sv or Servos(), Policy(); runtime(s.sv, s.pol)
-        k = dict(R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), laufen_frei=True, kopf_aktion_null=True, **mehr)
+        k = {**R.lade_konfig(os.path.join(HIER, "rueckenmark.json")), "laufen_frei": True, "kopf_aktion_null": True, "mitschrift": False, **mehr}      # Mitschrift prüft test_mitschrift.py
         datei = os.path.join(tempfile.mkdtemp(), "g.json"); G.speichern(datei, T.gueltig())
         s.hw = R.PiHardware(dict(k, gelenke=datei))
         s.hw.imu, s.hw.fuesse = Imu(), types.SimpleNamespace(get=lambda: [1, 1])

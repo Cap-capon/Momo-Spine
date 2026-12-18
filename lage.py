@@ -59,6 +59,34 @@ def achsen_pruefen(a):
     return tuple(a)
 
 
+NULL_MAX_GRAD = 10.0          # mehr ist kein schief sitzender Sensor mehr, dann stand Momo schief
+
+
+def null_pruefen(v):
+    """Nullabgleich: Schwerkraft in Momos Achsen, gemessen bei geradem Rumpf. → (Einheitsvektor, None) oder (None, Fehlertext)."""
+    if (not isinstance(v, (list, tuple)) or len(v) != 3
+            or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)):
+        return None, "Nullabgleich: drei Zahlen erwartet"
+    b = math.hypot(*v)
+    if b < 0.5: return None, "Nullabgleich: keine Schwerkraft gemessen"
+    e = [round(x / b, 5) for x in v]
+    if math.degrees(math.atan2(math.hypot(e[0], e[1]), e[2])) > NULL_MAX_GRAD:
+        return None, f"Momo steht zu schief: höchstens {NULL_MAX_GRAD:.0f}° lassen sich ausgleichen"
+    return e, None
+
+
+def null_matrix(e):
+    """Kleinste Drehung, die die gemessene Schwerkraft e senkrecht stellt. Kreisel und Beschleunigung drehen gemeinsam."""
+    b = math.hypot(*e)
+    p, q, c = e[1] / b, -e[0] / b, e[2] / b
+    k = 1.0 / (1.0 + c)
+    return ((1 - q * q * k, p * q * k, q), (p * q * k, 1 - p * p * k, -p), (-q, p, 1 - (p * p + q * q) * k))
+
+
+def drehen(m, v):
+    return tuple(v) if m is None else tuple(sum(z[i] * v[i] for i in range(3)) for z in m)
+
+
 def _zahlen(v, n=3):
     try:
         z = [float(x) for x in v][:n]
@@ -83,7 +111,7 @@ def auskunft(imu, pfad_datei):
     try: achsen = list(chip.axis_remap)
     except Exception: pass
     w, t = datei_lesen(pfad_datei)
-    return {"acc": _zahlen(d.get("accelero", ())), "gyro": _zahlen(d.get("gyro", ())), "euler": euler, "kalib": status,
+    return {"acc_roh": _zahlen(d.get("accelero_roh", d.get("accelero", ()))), "acc": _zahlen(d.get("accelero", ())), "gyro": _zahlen(d.get("gyro", ())), "euler": euler, "kalib": status,
             "achsen": achsen, "datei": w is not None,
             "datei_stand": None if t is None else time.strftime("%Y-%m-%d %H:%M", time.localtime(t))}
 
@@ -95,3 +123,17 @@ def offsets_lesen(chip):
 
 def offsets_schreiben(chip, w):
     for s in SCHLUESSEL: setattr(chip, s, w[s])
+
+
+def offsets_einspielen(chip, w):
+    """Beim Start: schreiben und zurücklesen, alles in einem Zug im Einstellmodus (Datenblatt BNO055 3.10.4). Danach kann der Chip die
+    Werte selbst nachstellen, deshalb sagt nur das Lesen an dieser Stelle, ob sie angekommen sind. Der Aufrufer schaltet wieder auf
+    Messen. → None oder Fehlertext; ein Fehler beim Zurücklesen legt den Sensor nicht lahm."""
+    if hasattr(type(chip), "mode"): chip.mode = 0
+    for _ in range(2):
+        offsets_schreiben(chip, w)
+        try: ist = offsets_lesen(chip)
+        except Exception as e: return f"nicht prüfbar: {type(e).__name__}: {e}"[:160]
+        falsch = [s for s in SCHLUESSEL if ist[s] != tuple(w[s])]
+        if not falsch: return None
+    return "kam nicht im Chip an: " + ", ".join(f"{s} {list(ist[s])} statt {list(w[s])}" for s in falsch)

@@ -19,7 +19,7 @@ Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `doc
 ## Voraussetzung auf dem Pi
 
 Raspberry Pi OS (Legacy, 64-bit) Lite, I²C und UART an, Konsole und Bluetooth aus (`serial0 → ttyAMA0`), Runtime in
-`~/Open_Duck_Mini_Runtime` (Branch v2) mit der Umgebung `~/duck-venv`. Dazu die Pakete `gpiod` (ohne es
+`~/Open_Duck_Mini_Runtime` (Branch v2) mit der Umgebung `~/duck-venv` . Dazu die Pakete `gpiod` (ohne es
 scheitern Lagesensor und Fußschalter) und `smbus2` (INA226); das Einrichtungsskript installiert sie, wenn sie fehlen.
 
 ## Einrichten (am Mac)
@@ -37,7 +37,7 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
 - Fehlt ein Teil (Bus-Adapter ohne Strom, Sensor nicht gesteckt), meldet es `error` und versucht es alle 5 s erneut.
 - Reflexe: 500 ms ohne Befehl → stehen (`heartbeat_lost`); STOP-Leitung (GPIO 17) beim Laufen → stehen (`stop_reflex`);
   gekippt über 50° aus dem Stehen oder Laufen → Servos stromlos (`fall`); liegt beim Einschalten → bleibt stromlos
-  (`not_upright`); Akku bis 10 % → nicht laufen. Nach einem Reflex läuft Momo erst wieder, wenn der Jetson einmal etwas
+  (`not_upright`); Akku bis 20 % → nicht laufen (bis 17.12.2026: 10 %). Nach einem Reflex läuft Momo erst wieder, wenn der Jetson einmal etwas
   anderes als `walk` geschickt hat.
 - **Auslauf beim Funkabriss (1.3.1, 12.12.2026):** `herzschlag_auslauf_s` in `rueckenmark.json`, steht auf **2**; 0 = sofort Stehpose wie
   bisher, höchstens 3. Mit z. B. 2 läuft die Policy nach `heartbeat_lost` mit Fahrbefehl 0 weiter (Glättung und Anfahrrampe gelten
@@ -46,7 +46,7 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
   Auslauf setzt das Laufen nicht fort, jeder andere Befehl gilt sofort. Nicht im Dashboard einstellbar. Grund: aus der Fahrt kippt
   Momo im Zwilling beim sofortigen Wechsel in die Stehpose.
 - **Auslauf bei leerem Akku (1.3.5, 12.12.2026):** `akku_auslauf_s` in `rueckenmark.json`, steht auf **2**; 0 = sofort Stehpose wie bisher,
-  höchstens 3. Mit z. B. 2 läuft die Policy ab `laufen_ab_prozent` (10 %) noch 2 s mit Fahrbefehl 0, dann Stehpose und Sperre `akku`
+  höchstens 3. Mit z. B. 2 läuft die Policy ab `laufen_ab_prozent` (20 %, seit 18.12.2026) noch 2 s mit Fahrbefehl 0, dann Stehpose und Sperre `akku`
   (Ereignisse `walk_abgebrochen` mit Grund und `akku_auslauf_ende`). Frei durch einen anderen Befehl als `walk`; solange der Akku leer
   ist, läuft er trotzdem nicht. STOP-Leitung, `hochgehoben`, Sturz und Ausfälle halten auch dann sofort an. Wird der Akku während eines
   Auslaufs beim Funkabriss leer, gilt dessen Ende. Nicht im Dashboard einstellbar.
@@ -93,7 +93,26 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
   Oberschenkel, Knie und Knöchel und nur, wenn die gemessenen Anschläge es belegen (`gelenke.anschlag_passt`). Die Werkstatt spricht
   mit dem rohen Servo und rechnet die Richtung selbst.
 
+- **Nullabgleich des Lagesensors (1.3.21, 18.12.2026):** `lage_null` in `momo_einstellungen.json` ist die Schwerkraft in Momos Achsen bei
+  geradem Rumpf (Einheitsvektor). Der Lese-Faden dreht Kreisel und Beschleunigung damit, also auch, was die Policy liest, höchstens
+  um 10°. Die Sturzerkennung liest weiter die Winkel des Chips ohne Abgleich. Werkstatt-Befehl `lage_null` mit `acc` oder `aus: true`,
+  nur stromlos. Eine neue Einbaulage (`lage_achsen`) löscht ihn. Nach einer neuen Kalibrierung der Beschleunigung neu abgleichen.
+
+- **Schutzschalter ohne Neustart (1.3.20, 18.12.2026):** `einstellungen_setzen` nur mit Schlüsseln aus `eigene_einstellungen.SOFORT`
+  (`laufen_frei`, `hochgehoben_halt`, `stop_leitung`) gilt ab dem nächsten Takt, stromlos und im Stand. Beim Gehen und Balancieren wird
+  es abgelehnt. `policy_fehlt: true` in der Antwort heißt: Die Policy ist nicht geladen, Beine einmal aus- und einschalten. Alle anderen
+  Werte starten das Rückenmark weiter neu, dabei werden die Beine stromlos.
+
 ## Vor dem ersten Einschalten mit Beinen messen
 
 `kopf_vorzeichen` (nach `servo_wackeln.py`), `bno055_achsen` (aufrecht: roll und pitch im Zustand nahe 0), `stand_pose`,
 `sturz_grad`. Gelenk-Versätze, Grenzen und Stehpose nicht mehr von Hand: Dashboard „Gelenke einrichten“ (`momo_gelenke.json`).
+- **Mitschrift der Laufpolicy (1.3.21, 18.12.2026):** Schalter `mitschrift` (ab Werk aus, gilt sofort, Werkstatt-Befehl
+  `einstellungen_setzen`). Je Takt Eingang und Ausgabe der Policy, Gelenk-Soll und -Ist, Phase, Zeiten. Ringpuffer 30 s, Datei erst nach
+  dem Lauf in einem eigenen Faden: `mitschriften/lauf_JJJJMMTT_HHMMSS_mmm.npz`, höchstens 20. Aufbau in `rueckenmark.Mitschrift`, lesen mit
+  `z = numpy.load(datei); json.loads(str(z["meta"]))`. vital.py gibt sie dem Jetson mit dem Schlüssel der Vitalwerte. Test: `test_mitschrift.py`.
+- **Sensor-Abgleich beim Start zurücklesen (1.3.21):** Kommen die gespeicherten Werte nicht im BNO055 an, steht „Lagesensor-Abgleich“ unter
+  den gestörten Teilen. Dass der Chip sie später selbst nachstellt, sieht man daran nicht.
+- **Zustand `bus` (1.3.21):** false = Servoleitung weg. `mode` kann dann „stand“ melden, obwohl die Beine nicht folgen.
+- **Entlasteter Takt (1.3.22, 18.12.2026):** Strommesser und Schreiben auf die Schnittstelle in eigenen Fäden, Servotemperatur beim Laufen je Takt nur ein Servo (alle 0,2 s), `rueckenmark.json` wird für „einstellungen“ nur einmal gelesen. `gesundheit` hat neu `takt_teile_ms`: mittlere ms je Abschnitt im letzten Lauf, getrennt nach `spaet` und `sonst`.
+- **Mitschrift, stand 3 (1.3.21):** starre Stehpose vor oder nach einem Lauf; obs, aktion und phase sind dort NaN. Für den Vergleich nur stand 0 nehmen.

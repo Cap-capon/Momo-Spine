@@ -88,6 +88,10 @@ for op, mehr in (("lage_achsen", {"achsen": [0, 2, 1, 1, 0, 0]}), ("lage_kalib_s
 halt.set(); time.sleep(0.1)
 hw.imu.get_data(); time.sleep(0.1)
 check("danach kommen wieder Messwerte", abs(float(hw.imu.get_data()["accelero"][2]) - 9.8) < 0.01)
+r, _ = in_zeit(lambda: hw._lage({"op": "lage_null", "acc": [.1, .2, 9.8]}, "lage_null", "torque_off", a)); hw.imu.get_data(); time.sleep(0.1); w = hw.imu.get_data()
+check("Nullabgleich dreht, was die Policy liest, Kreisel und Beschleunigung", r["ok"] and abs(w["accelero"][0]) < 1e-3 and abs(w["accelero"][1]) < 1e-3
+      and abs(w["gyro"][0] - .0097) < 1e-3 and w["gyro"][0] != .01 and tuple(w["accelero_roh"]) == (.1, .2, 9.8), (r, w))
+hw._lage({"op": "lage_null", "aus": True}, "lage_null", "torque_off", a)
 time.sleep(0.3); w = hw.imu.get_data(); check("nach einer Pause kommt der neueste Wert, kein alter", time.monotonic() - w["t"] < 0.06, w)
 alter = []
 for _ in range(100): time.sleep(0.02); w = hw.imu.get_data(); alter.append(time.monotonic() - w["t"])

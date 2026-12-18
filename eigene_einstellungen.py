@@ -17,6 +17,7 @@ DATEI = "momo_einstellungen.json"
 
 SCHEMA = {
     "bno055_achsen": {"art": "achsen"},
+    "lage_null": {"art": "null"},                      # Nullabgleich, gemessen auf der Seite „Lagesensor“
     "geschw_grenzen.vx": {"art": "bereich", "min": -0.15, "max": 0.15},
     "geschw_grenzen.vy": {"art": "bereich", "min": -0.11, "max": 0.11},
     "geschw_grenzen.wz": {"art": "bereich", "min": -1.0, "max": 1.0},
@@ -27,6 +28,7 @@ SCHEMA = {
     "laufen_frei": {"art": "schalter"},
     "hochgehoben_halt": {"art": "schalter"},
     "stop_leitung": {"art": "schalter"},
+    "mitschrift": {"art": "schalter"},                 # Messwerte der Laufpolicy festhalten (rueckenmark.Mitschrift), ab Werk aus
     "hochgehoben_s": {"art": "zahl", "min": 0.2, "max": 3.0},
     "sturz_grad": {"art": "zahl", "min": 25, "max": 80},
     "aufrecht_grad": {"art": "zahl", "min": 5, "max": 40},
@@ -43,6 +45,11 @@ SCHEMA = {
     "einschalt_max_rad_s": {"art": "zahl", "min": 0.1, "max": 1.0},
     "werkstatt_kp": {"art": "zahl", "min": 2, "max": 12, "ganz": True},
 }
+
+
+# Schutzschalter, die sofort gelten (1.3.20,
+# auch wieder aus“): ohne Neustart und ohne die Servos stromlos zu machen. Nur Werte, die in jedem Takt neu gelesen werden.
+SOFORT = ("laufen_frei", "hochgehoben_halt", "stop_leitung", "mitschrift")
 
 
 def zusammen_pruefen(k):
@@ -69,6 +76,7 @@ def pruefen(name, wert):
     if art == "achsen":
         a = lage.achsen_pruefen(wert)
         return (list(a), None) if a else (None, f"{name}: ungültige Einbaulage")
+    if art == "null": return lage.null_pruefen(wert)
     if art == "schalter":
         return (wert, None) if isinstance(wert, bool) else (None, f"{name}: an oder aus erwartet")
     if art == "zahl":

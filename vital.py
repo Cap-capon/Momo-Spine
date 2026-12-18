@@ -272,7 +272,8 @@ def _lauf():
             del VERLAUF[:-int(900 / TAKT)]
             d["verlauf"] = [list(v) for v in VERLAUF]
             STAND.clear(); STAND.update(d)
-            if RUECKENMARK and time.time() - PI.get("_t", 0.0) >= PI_TAKT: pi_holen()
+            if RUECKENMARK and time.time() - PI.get("_t", 0.0) >= PI_TAKT:
+                if not pi_holen().get("fehlt"): mitschriften_holen()
         except Exception as e:
             print("  Vitalwerte:", repr(e)[:120])
         time.sleep(TAKT)
@@ -446,6 +447,40 @@ def pi_holen():
     d = rueckenmark()
     PI.clear(); PI.update(d if isinstance(d, dict) else {"fehlt": "keine Antwort"}); PI["_t"] = time.time()
     return PI
+
+
+# Mitschriften der Laufpolicy (Rückenmark 1.3.21): Der Pi gibt sie mit demselben Schlüssel heraus wie die Vitalwerte, der Jetson holt
+# neue von selbst und hebt die letzten auf. Enthalten sind nur Messwerte und Stellbefehle.
+MITSCHRIFTEN = os.environ.get("MOMO_MITSCHRIFTEN") or os.path.join("/opt/momo" if os.path.isdir("/opt/momo") else os.path.dirname(os.path.abspath(__file__)), "mitschriften")
+MITSCHRIFT_NAME = re.compile(r"lauf_\d{8}_\d{6}_\d{3}\.npz")
+MITSCHRIFTEN_MAX = 60
+
+
+def mitschriften(ordner=None):
+    """→ {Name: Größe} der fertigen Dateien."""
+    ordner = ordner or MITSCHRIFTEN
+    try: return {d: os.path.getsize(os.path.join(ordner, d)) for d in sorted(os.listdir(ordner)) if MITSCHRIFT_NAME.fullmatch(d)}
+    except OSError: return {}
+
+
+def mitschriften_holen():
+    """Neue Mitschriften vom Pi holen. → Zahl der geholten. Ein älteres Rückenmark kennt die Adresse nicht: dann passiert nichts."""
+    def lade(p):
+        with urllib.request.urlopen(urllib.request.Request(RUECKENMARK + p, headers={KOPF: _VS[0] or ""}), timeout=10) as r:
+            return r.read(20_000_000)
+    n = 0
+    try:
+        d = json.loads(lade("/mitschriften.json")); da = mitschriften()
+        neu = [(str(x), g) for x, g in (d.get("mitschriften") or {}).items() if MITSCHRIFT_NAME.fullmatch(str(x)) and x not in da]
+        for name, groesse in sorted(neu):
+            b = lade("/mitschriften/" + name)
+            if len(b) != groesse: continue                 # abgerissen: beim nächsten Mal noch einmal
+            os.makedirs(MITSCHRIFTEN, exist_ok=True); ziel = os.path.join(MITSCHRIFTEN, name)
+            with open(ziel + ".tmp", "wb") as f: f.write(b)
+            os.replace(ziel + ".tmp", ziel); n += 1
+        for name in list(mitschriften())[:-MITSCHRIFTEN_MAX]: os.remove(os.path.join(MITSCHRIFTEN, name))
+    except (OSError, ValueError, AttributeError): pass     # nicht erreichbar oder alt
+    return n
 
 
 def waermste(d):
@@ -636,7 +671,15 @@ if __name__ == "__main__":
                 b = "Nur für den Jetson von Momo. Die Werte stehen im Dashboard unter Körper.".encode()
                 self.send_response(401); self.send_header("Content-Type", "text/plain; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
                 self.end_headers(); self.wfile.write(b); return
-            if self.path.startswith("/vital.json"):
+            if self.path == "/mitschriften.json":
+                b, typ = json.dumps({"mitschriften": mitschriften()}).encode(), "application/json; charset=utf-8"
+            elif self.path.startswith("/mitschriften/"):
+                name = self.path[len("/mitschriften/"):]
+                try:
+                    if not MITSCHRIFT_NAME.fullmatch(name): raise OSError
+                    with open(os.path.join(MITSCHRIFTEN, name), "rb") as f: b, typ = f.read(), "application/octet-stream"
+                except OSError: self.send_error(404); return
+            elif self.path.startswith("/vital.json"):
                 d = {k: STAND[k] for k in PI_FELDER if k in STAND} if "--dienst" in sys.argv else alles()
                 if "--dienst" in sys.argv and "seite" in self.path:
                     d = {"jetson": {"fehlt": "Diese Seite läuft auf dem Rückenmark. Die Werte des Gehirns stehen im Dashboard unter Körper."}, "rueckenmark": d, "akku": None}

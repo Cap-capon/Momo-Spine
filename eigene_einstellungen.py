@@ -15,6 +15,9 @@ import lage
 
 DATEI = "momo_einstellungen.json"
 
+# Grenzen: nie weiter als trainiert. Was die Policy im Training genau so gesehen hat (Aktionsstärke, kp/kd, Filter,
+# Tempogrenze, Phase), ist "fest": das Dashboard zeigt es, ändern geht nur in rueckenmark.json auf dem Mac, zusammen mit einer
+# dafür trainierten Policy. vy ±0,11 ist der trainierte Bereich.
 SCHEMA = {
     "bno055_achsen": {"art": "achsen"},
     "lage_null": {"art": "null"},                      # Nullabgleich, gemessen auf der Seite „Lagesensor“
@@ -49,8 +52,7 @@ SCHEMA = {
 }
 
 
-# Schutzschalter, die sofort gelten (1.3.20,
-# auch wieder aus“): ohne Neustart und ohne die Servos stromlos zu machen. Nur Werte, die in jedem Takt neu gelesen werden.
+# Schutzschalter, die sofort gelten: ohne Neustart und ohne die Servos stromlos zu machen. Nur Werte, die in jedem Takt neu gelesen werden.
 SOFORT = ("laufen_frei", "hochgehoben_halt", "stop_leitung", "mitschrift")
 
 

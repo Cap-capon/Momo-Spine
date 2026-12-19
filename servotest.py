@@ -1,4 +1,4 @@
-"""Beinservos einzeln vermessen, Momo hängt im Ständer (Plan: ).
+"""Beinservos einzeln vermessen, Momo hängt im Ständer.
 
 Immer bewegt sich nur ein Gelenk, die anderen neun halten die Stehpose. Die Testbewegung (mitte_und_hub, verlauf, ziele) ist dieselbe
 wie in werkzeug/geraet_zwilling/servo_einzeln/ablauf.py, test_servotest.py vergleicht beide Takt für Takt.

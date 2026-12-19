@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Läuft auf dem Pi (als root): stellt den Anschluss des Lagesensors um.
-    in 17 %, x der Beschleunigung in 25 % der Werte). Der Kernel-Treiber i2c-gpio macht den Takt selbst und wartet. Gleiche Pins (GPIO 2
+an: Der I2C-Teil des Pi wartet nicht, wenn der BNO055 den Takt anhält, und liest dann ein Bit falsch. Der Kernel-Treiber i2c-gpio macht den Takt selbst und wartet. Gleiche Pins (GPIO 2
     und 3, dort sitzen die Pull-ups des Pi), gleiche Nummer /dev/i2c-1, deshalb ändert sich für das Rückenmark nichts.
 zurueck: alte config.txt wieder hin.   pruefen: antwortet der Sensor auf /dev/i2c-1?
 Wirkt nach einem Neustart des Pi."""

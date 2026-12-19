@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """vital.py – Vitalwerte eines Rechners von Momo: Strom, Speicher, Auslastung, Temperatur, was läuft.
 
-„ich will sehen, wie viel Strom am Jetson anliegt, wie viel Speicherverbrauch ist und was alles
-auf dem Jetson läuft. Das Gleiche gilt für Rückenmark Raspberry. Ich brauche in einem Tab die Vitalwerte.“
-
 Läuft auf dem Jetson als Teil der Live-Ansicht (momo_blick.py: Seite /vital, Daten /vital.json) und allein auf dem
 Rückenmark (Raspberry Pi Zero 2 W):   python3 vital.py --dienst 8081     → http://<pi>:8081/vital.json
 Der Jetson holt die Werte des Rückenmarks von der Adresse in MOMO_RUECKENMARK (z. B. http://100.x.y.z:8081) und zeigt
@@ -200,7 +197,7 @@ def _aus(befehl, t=2):
 def netz():
     """Netzwerk: Schnittstellen mit Adresse und Durchsatz, WLAN-Name, Empfang, Verbindungsrate.
     → {"schnittstellen": [{name, art, zustand, ip, rx_kbs, tx_kbs}], "wlan": {name, ssid, signal_dbm, guete, rate_mbit, band} | None,
-       "rx_kbs", "tx_kbs"} """
+       "rx_kbs", "tx_kbs"}"""
     jetzt, alt = time.monotonic(), _alt.setdefault("netz", {})
     dt = jetzt - alt.get("t", jetzt)
     ips = {}
@@ -285,6 +282,8 @@ def starten():
         threading.Thread(target=_akku_lauf, daemon=True).start()
 
 
+# Schlüssel für vital.json des Pi. Der Pi erzeugt ihn selbst beim ersten
+# Start; der Jetson bekommt ihn über die Kabel-Leitung zum Rückenmark (Werkstatt „vital_schluessel“, ab Rückenmark 1.3.17), nie übers Netz.
 SCHLUESSEL_DATEI = os.environ.get("MOMO_VITAL_SCHLUESSEL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "vital_schluessel"))
 KOPF = "X-Momo-Schluessel"
 _VS = [None]
@@ -347,6 +346,11 @@ def netz_satz():
     return " ".join(teile)
 
 
+# ------------------------------------------------------------------ Akku
+# Der eigentliche Akkufühler (INA226) hängt am Rückenmark. Solange der nichts liefert, lesen wir die Spannung, die die
+# Arm-Servos melden: der 12-V-Bus der Arme hängt direkt am Akku (Anschlussplan S12). Nur lesen (Register 0x3E), nie
+# schreiben, nie den Port der Antennen-Steuerung anfassen. Laden oder Netzteil sind so nicht erkennbar (Ladebuchse sitzt
+# vor dem INA226, direkt am BMS). 3S Li-Ion: Leerlaufspannung je Zelle wie im Rückenmark.
 ZELLE_OCV = [(3.20, 0), (3.40, 5), (3.50, 10), (3.60, 20), (3.70, 35), (3.80, 50), (3.90, 65), (4.00, 80), (4.10, 90), (4.20, 100)]
 AKKU_ZELLEN = 3
 AKKU_IDS = (1, 50, 51, 52, 53, 54, 60, 61, 62, 63, 64)
@@ -406,8 +410,7 @@ def akku_messen():
     AKKU.clear(); AKKU.update(d)
 
 
-AKKU_START_S = 60.0
-                                   # Zugriff → „device reports readiness to read but returned no data“, Antennen und Hals nicht gefunden)
+AKKU_START_S = 60.0                # erst nach dem Start lesen: beim Start suchen Antennen und Hals ihre Adapter
 
 
 def _akku_lauf():
@@ -435,10 +438,6 @@ def akku():
     return dict(AKKU) if AKKU else {"fehlt": "noch keine Messung"}
 
 
-# ------------------------------------------------------------------ Momo kennt seine Werte
-
-# benennen können“. Der Pi-Teil kommt aus vital.json des Rückenmarks (python3 vital.py --dienst 8081 auf dem Pi), im Hintergrund
-# alle PI_TAKT Sekunden geholt (die Abfrage wartet bis 2,5 s und darf weder Gespräch noch Lebens-Schleife aufhalten).
 PI_TAKT, PI_FRISCH_S = 30.0, 120.0
 PI = {}                         # letzte Antwort von vital.json des Pi, "_t" = wann geholt (time.time())
 

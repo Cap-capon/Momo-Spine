@@ -1,0 +1,33 @@
+# Prüft das Rückenmark ohne Hardware. Momo-Dashboard liegt als Ordner „inbetriebnahme“ daneben wie bei der Installation.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: rueckenmark }
+      - uses: actions/checkout@v4
+        with: { repository: Cap-capon/Momo-Dashboard, path: inbetriebnahme }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install numpy
+      - name: Alle Tests
+        working-directory: rueckenmark
+        run: |
+          fehler=0
+          for t in test_*.py; do
+            echo "::group::$t"; python3 "$t" || { fehler=1; echo "::error::$t"; }; echo "::endgroup::"
+          done
+          for s in *.sh *.command; do bash -n "$s" || fehler=1; done
+          exit $fehler

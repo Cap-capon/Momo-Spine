@@ -12,6 +12,7 @@ Was es tut
     (→ Servos stromlos), Akku (→ nicht mehr laufen). Nach einem Reflex läuft Momo erst wieder, wenn der Jetson einmal etwas
     anderes als `walk` geschickt hat (bewusste Freigabe) und der Anlass vorbei ist.
   - Startet ohne Drehmoment und schaltet die Servos erst mit dem ersten Befehl ein.
+  - Gelenke: Nullversätze, Grenzen und Stehpose kommen aus `momo_gelenke.json`
     (Modul `gelenke.py`, angelernt im Dashboard). Ohne gültige Datei bleiben die Servos stromlos (`not_calibrated`). Jedes Ziel,
     auch das der Laufpolicy, wird auf die Grenzen begrenzt. Beim Einschalten hält er zuerst die Ist-Lage und fährt dann langsam
     (`einschalt_max_rad_s`) in die Stehpose, statt in einem Sprung. Werkstatt-Befehle (`werkstatt`) für das Dashboard: lesen,
@@ -22,6 +23,7 @@ Was es tut
     Stellung (`{"t":"kopf","ist":{…}}` vom Jetson, rad), ihre Kopf-Ausgabe geht an keinen Servo. Ohne Meldung gilt die zuletzt
     gemeldete Stellung (der Kopf hält sie mit eigenem Drehmoment), vor der ersten Meldung die Grundstellung. Laufen hängt so nicht
     am Jetson. Eingerichtet sein müssen nur die 10 Bein-Gelenke; Hals und Kopf richtet der Jetson ein.
+  - Lagesensor im Dashboard: Werkstatt-Befehle `lage` (Messwerte und Kalibrierstand,
     jederzeit), `lage_kalib_speichern`, `lage_kalib_laden`, `lage_achsen` (nur bei stromlosen Servos). Kalibrierdatei im Format
     der Runtime (`lage.py`). Was das Dashboard einstellt, steht in `momo_einstellungen.json` über rueckenmark.json
     (`eigene_einstellungen.py`); das Einrichtungsskript überschreibt die Datei nie.
@@ -55,10 +57,7 @@ Was es tut
     ihren ganzen Eingang, ihre Ausgabe, Gelenk-Soll und Gelenk-Ist fest. Geschrieben wird nach dem Lauf in einem eigenen Faden nach
     `mitschriften/`. Der Jetson holt die Dateien über vital.py ab. Nur mitlesen: ein Fehler darin beendet die Mitschrift, nicht den Lauf.
 
-    und das Schreiben auf die Schnittstelle laufen darum in eigenen Fäden, die Servotemperaturen kommen beim Laufen einzeln.
-    „gesundheit“ nennt in `takt_teile_ms`, in welchem Abschnitt späte Takte ihre Zeit verlieren.
-
-  - Schrittuhr anhalten (seit 1.3.23, `phase_halten` in rueckenmark.json, ab Werk aus): Ohne Fahrbefehl
+  - Schrittuhr anhalten: Ohne Fahrbefehl
     lief die Schrittuhr der Policy weiter, Momo wackelte am Boden mit 1,9 Hz. Mit `phase_halten` = 13 läuft sie ohne Fahrbefehl bis
     Phase 13 und bleibt dort stehen, mit Fahrbefehl läuft sie von dort weiter. Nicht einschalten, bevor die Beschleunigungs-Grenze
     der Beinservos geklärt ist: Im Zwilling stürzt er damit bei 10 V beim Gehen öfter. Nicht im Dashboard.
@@ -97,6 +96,7 @@ import eigene_einstellungen as E                     # noqa: E402
 FW = "1.3.28"
 MODI = ("stand", "walk", "sit", "crouch", "pause", "torque_off")
 GESTEN = ("nod", "shake", "tilt_left", "tilt_right", "look_up", "look_down", "recoil")
+# Gelenkgrenzen in Grad
 KOPF_GRENZEN = {"neck_pitch": (-20, 35), "head_pitch": (-40, 45), "head_yaw": (-35, 35), "head_roll": (-30, 30)}
 KOPF_SUMME = (-30, 20)                     # Hals + Kopf nicken zusammen
 AUSLAUF_MAX_S = 3.0                        # ohne Jetson sieht niemand Hindernisse, länger läuft er auch bei einem Tippfehler nicht weiter
@@ -326,6 +326,7 @@ class Steuerung:
         c = lambda v, b: max(b[0], min(b[1], v))
         if self.auslauf_bis is None:
             self.geschw_ziel = (c(werte["vx"], g["vx"]), c(werte["vy"], g["vy"]), c(werte["wz"], g["wz"]))
+            # Policy nur fürs Stehen und Balancieren trainiert: Fahrbefehle zählen als 0
             if self.k.get("policy_nur_stehen"): self.geschw_ziel = (0.0, 0.0, 0.0)
             if not self._glaettet(): self.geschw = self.geschw_ziel
         self.kopf = tuple(math.degrees(werte[n]) for n in ("pitch", "yaw", "roll"))
@@ -528,8 +529,7 @@ class Leitung:
             except Exception: pass
 
     def _schreiben(self):
-        """Eigener Faden (1.3.22): Ist der Puffer der Schnittstelle voll, wartet write(). Die Antwort auf „einstellungen“ hielt den Takt
-        beim Balancieren rund 240 ms an."""
+        """Eigener Faden (1.3.22): Ist der Puffer der Schnittstelle voll, wartet write()."""
         while True: self._raus(self.raus.get())
 
 
@@ -714,7 +714,6 @@ class Laeufer:
         rl.last_commands = list(befehle)
         steht = math.hypot(*befehle[:3]) <= PHASE_STEHT    # Kopfbefehle zählen nicht
         self.letzte_obs = self.letzte_aktion = None; self.zeiten = [time.monotonic(), math.nan, math.nan]
-        # Der Sensor-Thread der Runtime gibt ohne neue Messung dasselbe Objekt noch einmal heraus (raw_imu.py, last_imu_data).
         imu_vorher = getattr(rl.imu, "last_imu_data", None)
         obs = self.letzte_obs = rl.get_obs()
         self.zeiten[1] = time.monotonic()
@@ -917,11 +916,7 @@ HALS_GRUND = "Hals und Kopf hängen am Jetson (eigener Bus-Adapter), dort einric
 
 
 class SicherLesen:
-    """I2C-Gerät des BNO055 ohne das falsche erste Bit. Der Chip hält nach seiner Adresse den Takt an, der I2C-Teil des Pi kann das nicht
-    x der Beschleunigung, Kurs und x der Drehrate sprangen um genau 128 Schritte (1,28 m/s², 8°, 8 °/s), die übrigen Werte standen.
-    Messwerte (0x08–0x35, lückenlos): ein Register früher anfangen, erstes Byte verwerfen. Kalibrierwerte (ab 0x55) stehen fest: achtmal
-    lesen, ein Bit gilt nur, wenn es jedes Mal 1 war. Übrige Register: einmal, die Bibliothek wertet Bit 7 dort nicht aus. Dort nie früher anfangen: vor der Betriebsart (0x3D) liegt ein reserviertes
-    Register. Mit 1.3.8 kam die Betriebsart als 0 zurück, die Bibliothek schrieb sie so wieder hin, der Chip blieb im Einstellmodus."""
+    """I2C-Gerät des BNO055 ohne das falsche erste Bit."""
     MESSWERTE, KALIBRIERUNG = range(0x08, 0x36), range(0x55, 0x6B)
 
     def __init__(self, geraet): self.geraet = geraet

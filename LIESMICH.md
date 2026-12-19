@@ -1,7 +1,8 @@
 # Rückenmark (Pi Zero 2 W)
 
-Stand 12.12.2026 (1.3.6). Programm für den Raspberry Pi im Rumpf: Laufen mit der Policy knie31d 7,2M (`momo_v1_knie31d_7M2.onnx`), Reflexe ohne den Jetson,
-Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `docs/Schnittstellen_Protokoll.md`).
+Programm für den Raspberry Pi im Rumpf: Balancieren und Laufen mit dem Modell, das in `rueckenmark.json` unter `modell` steht, Reflexe ohne den Jetson,
+Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `docs/Schnittstellen_Protokoll.md`). Welche Version läuft, steht in `rueckenmark.py` (`FW`)
+und im Dashboard. Unten steht bei jeder Funktion, seit welcher Version es sie gibt.
 
 | Datei | Inhalt |
 |---|---|

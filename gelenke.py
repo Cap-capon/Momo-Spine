@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 """Momos Gelenke: Nullstellung, Drehrichtung und Grenzen – eine Datei je Momo (`momo_gelenke.json`).
 
-Angelernt wird im Dashboard
-(Seite „Gelenke einrichten“), das Studio zeigt mit. Diese Datei ist die einzige Quelle für Rückenmark (Beine, Hals, Kopf),
-Gehirn (Arme, Antennen), EEPROM-Grenzen der Servos, Studio und Training. Dasselbe Modul läuft auf Pi und Jetson
-(nur Standardbibliothek).
-
 Winkel heißen hier immer „Gelenkgrad“: wie gesten.py GRENZEN und wie die Runtime des Originals (Bogenmaß dort), also
 0 = Bauplan-Nullhaltung. Zusammenhang mit der Servoposition (0…4095, Mitte 2048):
     servo_grad = (schritte − 2048) · 360/4096
@@ -30,6 +25,9 @@ VERSATZ_MAX_GRAD = 45.0     # Versatz in Software statt Horn umsetzen; Grenze nu
 UNGEEICHT_RAND_GRAD = 15.0  # ohne Nullstellung: so weit vom Ende des Bereichs bleibt „Bewegen“ weg
 SERVO_RAND_GRAD = 170.0     # Servoziel bleibt so weit von 0/4095 weg, nie über die Stelle, an der der Winkel umspringt
 
+# Bauplan: Name → (Servo-ID, Bus, deutscher Name, Grenze unten, Grenze oben). Grenzen = gesten.py GRENZEN
+# (05_mockups/quelle/animation/gesten.py), IDs und Busse = 09_code/inbetriebnahme/servos_momo.json.
+# Bus "beine" = Pi (Rückenmark), "hals"/"arme"/"antennen" = Jetson.
 BAUPLAN = {
     "right_hip_yaw":   (10, "beine", "Hüfte drehen rechts", -17, 17),
     "right_hip_roll":  (11, "beine", "Hüfte rollen rechts", -12, 5),
@@ -64,8 +62,7 @@ RUECKENMARK = ("left_hip_yaw", "left_hip_roll", "left_hip_pitch", "left_knee", "
 HALS = ("neck_pitch", "head_pitch", "head_yaw", "head_roll")      # in RUECKENMARK an den Plätzen 5–8 (Policy), Servos am Jetson
 BEINE = tuple(n for n in RUECKENMARK if n not in HALS)            # die 10 Servos am Bus des Rückenmarks
 SCHRITTE = ("richtung", "null", "grenzen")       # was je Gelenk bestätigt sein muss
-# Mechanischer Bereich je Gelenk aus dem Modell (09_code/zwilling/ausgabe/modell/momo.xml, joint range, in Gelenkgrad;
-# ). Weiter darf sich kein Gelenk je drehen,
+# Mechanischer Bereich je Gelenk aus dem Modell. Weiter darf sich kein Gelenk je drehen,
 # auch nicht beim Wackeln im Dashboard. Der Bauplan liegt immer innerhalb (test_gelenke.py prüft beides gegen momo.xml).
 # Mechanische Anschläge bei richtiger Richtung: Flächen im Modell gegeneinander gedreht, am gebauten Momo gemessen.
 # Hüfte drehen und rollen gehen nach beiden Seiten fast gleich weit, dort sagen die Anschläge nichts über die Richtung.
@@ -258,8 +255,7 @@ def grenze_aus_anschlag(n, anschlag_unten, anschlag_oben, rand=RAND_GRAD):
 
 
 def start_bereich(n, daten):
-    """Wo ein Gelenk vor der Probefahrt stehen darf: zwischen den gemessenen Anschlägen (2° Abstand), sonst in der Grenze.
-    Beine stehen gestreckt außerhalb der Lauf-Grenzen, die Probefahrt soll sie von dort hineinholen."""
+    """Wo ein Gelenk vor der Probefahrt stehen darf: zwischen den gemessenen Anschlägen (2° Abstand), sonst in der Grenze."""
     g = ((daten or {}).get("gelenke") or {}).get(n) or {}
     lo, hi = grenzen_grad(daten, [n])[n]
     a = g.get("anschlag_grad")

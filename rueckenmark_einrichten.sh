@@ -1,9 +1,15 @@
 #!/bin/bash
+# Rückenmark auf den Pi bringen und als Dienst einschalten. Aufruf am Mac:
+#   bash rueckenmark_einrichten.sh 192.168.1.50
+# Fragt das Passwort von momo höchstens einmal (eine gemeinsame SSH-Verbindung für alle Schritte; mit Schlüssel gar nicht:
+# einmalig ssh-copy-id momo@<Adresse>) und für sudo nur, wenn der Pi es verlangt. Ändert auf dem Pi: ~/momo/rueckenmark, ~/momo/modelle und
+# /etc/systemd/system/momo-rueckenmark.service und momo-vital.service. Die Einstellungen (rueckenmark.json) kommen immer von hier: auf dem Mac ändern.
 set -e
 PI="${1:?Adresse des Pi angeben, z. B. 192.168.1.50}"; ZIEL="momo@$PI"
 HIER="$(cd "$(dirname "$0")" && pwd)"
 STEUER="$HOME/.ssh/momo-pi-%r@%h:%p"
 SSH_OPT=(-o ControlMaster=auto -o "ControlPath=$STEUER" -o ControlPersist=120)
+# Ist der Pi nur über den Jetson erreichbar: MOMO_SPRUNG=momo@momo.local bash rueckenmark_einrichten.sh <Adresse>
 [ -n "$MOMO_SPRUNG" ] && SSH_OPT+=(-o "ProxyJump=$MOMO_SPRUNG")
 md5q() { if command -v md5 >/dev/null; then md5 -q "$1"; else md5sum "$1" | cut -d" " -f1; fi; }   # macOS oder Linux
 ssh() { command ssh "${SSH_OPT[@]}" "$@"; }

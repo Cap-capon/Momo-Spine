@@ -28,7 +28,7 @@ SCHEMA = {
     "laufen_frei": {"art": "schalter"},
     "hochgehoben_halt": {"art": "schalter"},
     "stop_leitung": {"art": "schalter"},
-    "mitschrift": {"art": "schalter"},                 # Messwerte der Laufpolicy festhalten (rueckenmark.Mitschrift), ab Werk aus
+    "mitschrift": {"art": "schalter"},                 # Messwerte der Laufpolicy festhalten (rueckenmark.Mitschrift), ab Werk an
     "hochgehoben_s": {"art": "zahl", "min": 0.2, "max": 3.0},
     "sturz_grad": {"art": "zahl", "min": 25, "max": 80},
     "aufrecht_grad": {"art": "zahl", "min": 5, "max": 40},
@@ -37,6 +37,8 @@ SCHEMA = {
     "akku.warnungen": {"art": "liste", "anzahl": 3, "min": 5, "max": 60},
     "akku.laufen_ab_prozent": {"art": "zahl", "min": 5, "max": 50},
     "phase_versatz": {"art": "fest"},
+    "stand_ruhig": {"art": "schalter"},                # Schrittuhr hält ohne Fahrbefehl an (rueckenmark.phase_halten), ab Werk aus; gilt nach Neustart
+    "phase_halten": {"art": "fest"},
     "action_scale": {"art": "fest"},
     "kp": {"art": "fest"},
     "kd": {"art": "fest"},

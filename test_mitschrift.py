@@ -35,7 +35,7 @@ def lesen(o, f):
 
 def inhalt():
     print("Mitschrift")
-    check("ab Werk aus", R.lade_konfig(os.path.join(A.HIER, "rueckenmark.json"))["mitschrift"] is False)
+    check("ab Werk an", R.lade_konfig(os.path.join(A.HIER, "rueckenmark.json"))["mitschrift"] is True)
     f, o = lauf(an=False); f.mode = "stand"; f.takte(0.5); f.hw.mitschrift.warten(1)
     check("aus: kein Puffer, keine Datei", f.hw.mitschrift.puffer is None and not os.path.exists(o))
     f, o = lauf(); ab = len(f.pol.obs); ziele = []
@@ -77,6 +77,32 @@ def stehen():
     def stumm(*_a, **_k): raise OSError("stumm")
     f.hw.hwi.get_present_positions = stumm; w = f.takte(0.5)
     check("Lesefehler im Stand: Mitschrift aus, er steht weiter", w == "stand" and "Mitschrift" in f.hw.fehler and f.hw.bus_fehler == n and f.zeilen[-1][4], f.hw.fehler)
+
+
+def stand_langsam():
+    print("Langsames Lesen im Stand (1.3.27)")
+    f, o = lauf(); f.mode = "stand"; f.takte(1.0); echt = f.hw.hwi.get_present_positions; plan, n = [], [0]
+    def lesen_(*a, **k):
+        n[0] += 1
+        if plan and (d := plan.pop(0)): time.sleep(d)
+        return echt(*a, **k)
+    f.hw.hwi.get_present_positions = lesen_
+    an = lambda: f.hw.k["mitschrift"] is True and "Mitschrift" not in f.hw.fehler
+    def spiel(*dauer): plan[:] = dauer; v = f.hw.mitschrift.n; f.takte(0.02 * len(dauer)); return f.hw.mitschrift.n - v
+    check("ein langsamer Takt: ausgelassen, Mitschrift bleibt an", spiel(0, 0.035, 0, 0) == 3 and an(), f.hw.fehler)
+    check("vier hintereinander: noch an", spiel(*[0.035] * 4, 0) == 1 and an(), f.hw.fehler)
+    check("der gute Takt setzt die Zählung zurück", spiel(*[0.035] * 4, 0) == 1 and an(), f.hw.fehler)
+    spiel(*[0.035] * 5)
+    check("fünf hintereinander: aus, mit Grund, er steht weiter", f.hw.k["mitschrift"] is False and "zu langsam" in f.hw.fehler.get("Mitschrift", "") and f.zeilen[-1][4]
+          and "Mitschrift" in f.rm.gesundheit()["fehler"], f.hw.fehler)
+    v = n[0]; f.takte(0.1); check("danach wird nicht mehr mitgelesen", n[0] == v)
+    HIER_, R.HIER = R.HIER, tempfile.mkdtemp()
+    try:
+        f.hw.vorgabe = R.lade_konfig(os.path.join(A.HIER, "rueckenmark.json"))
+        r = f.hw._einstellungen({"werte": {"mitschrift": True}}, "einstellungen_setzen", "stand", lambda ok, **x: dict(x, ok=ok))
+    finally: R.HIER = HIER_
+    check("Schalter wieder an: Meldung weg, schreibt wieder", r["ok"] and an() and spiel(0, 0) == 2, (r, f.hw.fehler))
+    spiel(0.12); check("ein sehr langsames Lesen: sofort aus", f.hw.k["mitschrift"] is False)
 
 
 def bus():
@@ -233,6 +259,6 @@ def takt():
 
 
 if __name__ == "__main__":
-    for t in (inhalt, stehen, bus, entlastet, nebenher, stoert_nicht, abgleich, takt): t()
+    for t in (inhalt, stehen, stand_langsam, bus, entlastet, nebenher, stoert_nicht, abgleich, takt): t()
     print(f"\n{'ALLES GRÜN' if not A.FEHLER else str(len(A.FEHLER)) + ' FEHLGESCHLAGEN'}")
     sys.exit(bool(A.FEHLER))

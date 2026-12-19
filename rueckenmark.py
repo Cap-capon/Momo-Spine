@@ -51,12 +51,21 @@ Was es tut
   - Aktionsverlauf wie im Training (seit 1.3.19, `aktion_wie_training` in rueckenmark.json, ab Werk aus): Die Policy sieht ihre
     letzten drei Aktionen in derselben Reihenfolge wie im Training, also einen Takt älter als bisher. Nicht im Dashboard.
 
-  - Mitschrift (seit 1.3.21, `mitschrift`, ab Werk aus, gilt sofort): Solange die Policy die Beine stellt, hält ein Ringpuffer je Takt
+  - Mitschrift (seit 1.3.21, `mitschrift`, ab Werk an, gilt sofort): Solange die Policy die Beine stellt, hält ein Ringpuffer je Takt
     ihren ganzen Eingang, ihre Ausgabe, Gelenk-Soll und Gelenk-Ist fest. Geschrieben wird nach dem Lauf in einem eigenen Faden nach
     `mitschriften/`. Der Jetson holt die Dateien über vital.py ab. Nur mitlesen: ein Fehler darin beendet die Mitschrift, nicht den Lauf.
 
     und das Schreiben auf die Schnittstelle laufen darum in eigenen Fäden, die Servotemperaturen kommen beim Laufen einzeln.
     „gesundheit“ nennt in `takt_teile_ms`, in welchem Abschnitt späte Takte ihre Zeit verlieren.
+
+  - Schrittuhr anhalten (seit 1.3.23, `phase_halten` in rueckenmark.json, ab Werk aus): Ohne Fahrbefehl
+    lief die Schrittuhr der Policy weiter, Momo wackelte am Boden mit 1,9 Hz. Mit `phase_halten` = 13 läuft sie ohne Fahrbefehl bis
+    Phase 13 und bleibt dort stehen, mit Fahrbefehl läuft sie von dort weiter. Nicht einschalten, bevor die Beschleunigungs-Grenze
+    der Beinservos geklärt ist: Im Zwilling stürzt er damit bei 10 V beim Gehen öfter. Nicht im Dashboard.
+
+  - Beinservos einzeln vermessen: Werkstatt-Befehl `vermessen`, nur in der Stehpose mit beiden
+    Füßen in der Luft. Ablauf, Abbruchgründe und Servoleitung in servotest.py. Je Gelenk eine Mitschrift mit `art` „servotest“.
+    Klemmt ein Gelenk oder schweigt ein Servo, werden alle stromlos; wieder an gehen sie erst nach einem torque_off.
 
 Sicherheit: Laufen und Reflexe hängen nie an der KI. Der Not-Aus (XT60-Brücke) schaltet den ganzen Roboter ab.
 Laufen ist ab Werk aus (`laufen_frei` in rueckenmark.json): Die Policy des Originals ist für dessen Gewicht trainiert, Momo
@@ -83,8 +92,9 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 if HIER not in sys.path: sys.path.insert(0, HIER)
 import gelenke as G                                  # noqa: E402  (nur Standardbibliothek)
 import lage as L                                     # noqa: E402
+import servotest                                      # noqa: E402
 import eigene_einstellungen as E                     # noqa: E402
-FW = "1.3.22"
+FW = "1.3.28"
 MODI = ("stand", "walk", "sit", "crouch", "pause", "torque_off")
 GESTEN = ("nod", "shake", "tilt_left", "tilt_right", "look_up", "look_down", "recoil")
 KOPF_GRENZEN = {"neck_pitch": (-20, 35), "head_pitch": (-40, 45), "head_yaw": (-35, 35), "head_roll": (-30, 30)}
@@ -96,6 +106,8 @@ BUS_FOLGE = 5                              # ab so vielen Busfehlern hintereinan
 POLICY_FRIST_S = 0.2                       # so lange wartet der Takt auf die Policy: wie sturz_halte_s, der Sturzreflex kommt kaum später
 BEIN_LESEN_S = 0.5                         # Beine spüren (1.3.18): im Stand/stromlos höchstens so oft selbst lesen
 BEIN_LANGSAM_S = 0.03                      # dauert ein Lesen länger (stummer Servo, Busfehler): bis zum neuen Bus nicht mehr selbst lesen
+STAND_FOLGE = 5                            # Mitschrift im Stand: erst nach so vielen langsamen oder gescheiterten Lesungen hintereinander aus
+STAND_SEHR_LANGSAM_S = 0.1                 # dauert eine einzige so lange, sofort aus: sie hielte den Takt auf
 BEIN_WERK_S = 2.0                          # so lange nach einem Werkstatt-„lesen“ nicht selbst lesen (Dashboard richtet ein)
 BEIN_MELDEN_JEDE = 5                       # jede fünfte state-Meldung trägt die Beine (bei zustand_hz 20: 4-mal je Sekunde)
 POLICY_VOR_S = 10.0                        # Probelauf beim Laden, stromlos: ONNX Runtime legt dabei ihre Puffer an
@@ -318,7 +330,8 @@ class Steuerung:
             if not self._glaettet(): self.geschw = self.geschw_ziel
         self.kopf = tuple(math.degrees(werte[n]) for n in ("pitch", "yaw", "roll"))
         if self.wunsch != "walk":                      # bewusste Freigabe nach einem Reflex
-            if self.sperre in ("herzschlag", "ausfall", "akku"): self.sperre = None
+            if self.sperre in ("herzschlag", "ausfall", "akku", "vermessung"): self.sperre = None
+            elif self.sperre == "vermessung_aus" and self.wunsch == "torque_off": self.sperre = None
             elif self.sperre == "stop" and not self.stop_aktiv: self.sperre = None
             elif self.sperre == "sturz" and not self.sturz: self.sperre = None
             elif self.sperre == "hochgehoben" and not self.hochgehoben: self.sperre = None
@@ -435,7 +448,7 @@ class Steuerung:
         if liegt and w != "torque_off" and not self.sturz:
             ev += self._ereignis("not_upright", name="not_upright", grund="liegt oder wird getragen: Servos bleiben aus")
         if not liegt: self.gemeldet.discard("not_upright")
-        if liegt or self.sperre == "sturz": w = "torque_off"
+        if liegt or self.sperre in ("sturz", "vermessung_aus"): w = "torque_off"
         # Ohne Lage nicht einschalten: er könnte liegen. Steht er schon, bleibt er steif stehen, außer lage_weg_stromlos_s ist gesetzt.
         self.blind_seit = (jetzt if self.blind_seit is None else self.blind_seit) if blind else None
         if blind:
@@ -536,6 +549,18 @@ class PolicyFehler(Exception):
     """Die Policy liefert nichts Brauchbares (Ausnahme, Frist, Beobachtung). Kein Fehler des Servo-Busses."""
 
 
+def policy_sparsam(p, datei):
+    """Die Runtime rechnet auf allen vier Kernen, und die Helfer warten zwischen zwei Takten unter Volllast (ONNX Runtime, „spinning“).
+    Das heizt den Pi beim Balancieren. Ein Kern reicht für dieses Netz und wartet nicht. Geht es nicht, bleibt die Sitzung der Runtime."""
+    if not hasattr(p, "ort_session"): return p
+    try:
+        import onnxruntime as ort
+        s = ort.SessionOptions(); s.intra_op_num_threads = s.inter_op_num_threads = 1
+        p.ort_session = ort.InferenceSession(datei, s, providers=["CPUExecutionProvider"])
+    except Exception as e: print("  Laufpolicy rechnet auf allen Kernen weiter:", repr(e)[:160], flush=True)
+    return p
+
+
 class Rechner:
     """Rechnet die Policy in einem eigenen Thread. Hängt sie, wartet der Takt höchstens die Frist und macht mit den Reflexen weiter.
     Der Thread fasst nur die Policy an, nie Bus oder Sensoren."""
@@ -593,13 +618,24 @@ class RohPruefer:
         return None
 
 
+PHASE_STEHT = 0.01                                     # Betrag des Fahrbefehls (vx, vy, wz), darunter gilt er als stehend (Training, joystick.py)
+
+
+PHASE_RUHIG = 13                       # Haltephase des Schalters „Im Stand ruhig stehen“
+
+
+def phase_halten(k):
+    """Haltephase der Schrittuhr: Zahl aus rueckenmark.json, sonst der Schalter aus dem Dashboard, sonst None (aus)."""
+    return k["phase_halten"] if k.get("phase_halten") is not None else PHASE_RUHIG if k.get("stand_ruhig") is True else None
+
+
 class Laeufer:
     """Ein Regelschritt der Laufpolicy wie in der Runtime v2 (scripts/v2_rl_walk_mujoco.py, RLWalk.run). Die Beobachtung
     baut RLWalk.get_obs der Runtime selbst; dafür bekommt ein RLWalk-Objekt (ohne dessen __init__, der sofort die Servos
     einschaltet) die Teile, die get_obs liest."""
 
     def __init__(self, rlwalk_klasse, hwi, imu, fuesse, policy, prm, action_scale, phase_versatz, filter_=None, begrenzen=None,
-                 max_rad_s=None, takt_hz=50, kopf_aktion_null=False, frist=POLICY_FRIST_S, gleich_s=0.0, aktion_wie_training=False):
+                 max_rad_s=None, takt_hz=50, kopf_aktion_null=False, frist=POLICY_FRIST_S, gleich_s=0.0, aktion_wie_training=False, phase_halten=None):
         rl = rlwalk_klasse.__new__(rlwalk_klasse)
         self.begrenzen = begrenzen                     # Ziel → Ziel in den Gelenkgrenzen (gelenke.py), None = ohne
         # Wie im Training (USE_MOTOR_SPEED_LIMITS, max_motor_velocity 5,24 rad/s): das Ziel wandert je Takt höchstens
@@ -610,6 +646,7 @@ class Laeufer:
         # Das Training baut die Beobachtung, bevor es die letzten drei Aktionen weiterschiebt (joystick.py, step): die Policy sieht
         # dort die vorletzte Aktion als neueste. Die Runtime schiebt sofort. True = Reihenfolge wie im Training.
         self.aktion_wie_training = bool(aktion_wie_training)
+        self.phase_halten = None if phase_halten is None else float(phase_halten) % prm.nb_steps_in_period
         rl.hwi, rl.imu, rl.feet_contacts, rl.num_dofs = hwi, imu, fuesse, 14
         rl.init_pos = list(hwi.init_pos.values())
         self.rl, self.policy, self.prm, self.scale, self.versatz, self.filter = rl, Rechner(policy, frist), prm, action_scale, phase_versatz, filter_
@@ -638,6 +675,18 @@ class Laeufer:
         self.obs_n = len(obs)
         self.policy.infer(obs, POLICY_VOR_S)
 
+    def _phase_setzen(self, i):
+        import numpy as np
+        n = self.prm.nb_steps_in_period
+        self.rl.imitation_i = i
+        self.rl.imitation_phase = np.array([np.cos(i / n * 2 * np.pi), np.sin(i / n * 2 * np.pi)])
+
+    def _phase_weiter(self, steht):
+        """Schrittuhr einen Takt weiter. steht und phase_halten gesetzt: nicht über die Haltephase hinaus."""
+        n, i, schritt = self.prm.nb_steps_in_period, self.rl.imitation_i, 1.0 + self.versatz
+        if steht and self.phase_halten is not None and (self.phase_halten - i) % n <= schritt: self._phase_setzen(self.phase_halten)
+        else: self._phase_setzen((i + schritt) % n)
+
     def filter_leeren(self):
         """Nach einem Abbruch: der Filter fängt an wie beim Programmstart."""
         if self.filter is not None: self.filter.last_action = self.filter.current_action = 0
@@ -663,6 +712,7 @@ class Laeufer:
         from mini_bdx_runtime.rl_utils import make_action_dict
         rl = self.rl
         rl.last_commands = list(befehle)
+        steht = math.hypot(*befehle[:3]) <= PHASE_STEHT    # Kopfbefehle zählen nicht
         self.letzte_obs = self.letzte_aktion = None; self.zeiten = [time.monotonic(), math.nan, math.nan]
         # Der Sensor-Thread der Runtime gibt ohne neue Messung dasselbe Objekt noch einmal heraus (raw_imu.py, last_imu_data).
         imu_vorher = getattr(rl.imu, "last_imu_data", None)
@@ -676,9 +726,7 @@ class Laeufer:
         a = np.array(self.policy.infer(obs), dtype=float)
         self.letzte_aktion, self.zeiten[2] = a.copy(), time.monotonic()
         if not np.all(np.isfinite(a)): return None     # nichts senden, Servos halten das letzte Ziel
-        n = self.prm.nb_steps_in_period
-        rl.imitation_i = (rl.imitation_i + 1.0 + self.versatz) % n
-        rl.imitation_phase = np.array([np.cos(rl.imitation_i / n * 2 * np.pi), np.sin(rl.imitation_i / n * 2 * np.pi)])
+        self._phase_weiter(steht)
         if self.kopf_aktion_null: a[5:9] = 0.0
         neueste = a
         if self.aktion_wie_training: neueste, self.aktion_wartet = self.aktion_wartet, a.copy()
@@ -707,12 +755,14 @@ class Mitschrift:
       obs      Eingang der Policy (Aufteilung in meta["obs_aufbau"]), aktion = ihre Ausgabe, bevor der Kopf auf 0 gesetzt wird
       ziel     Gelenk-Soll an die Servos, ist = gelesene Stellung (rad, Reihenfolge meta["gelenke"])
       acc_roh  Beschleunigung ohne Nullabgleich, lage = Rollen, Nicken, Kurs des Chips (rad), phase = imitation_i nach dem Schritt
-      stand    0 Ziel gestellt, 1 kein brauchbares Ziel, 2 Abbruch oder Busfehler, 3 starre Stehpose (obs, aktion und phase sind NaN)
+      stand    0 Ziel gestellt, 1 kein brauchbares Ziel, 2 Abbruch oder Busfehler, 3 starre Stehpose, 4 Servo-Vermessung (beide ohne obs, aktion, phase)
     Das Stehen vor einem Lauf steht in derselben Datei, das danach in der nächsten. Sie wird geschrieben, sobald er losläuft und wieder
     steht oder stromlos wird.
     Was in einem Takt fehlt, ist NaN."""
 
-    def __init__(self, ordner, takt_hz, sekunden=MITSCHRIFT_S):
+    def __init__(self, ordner, takt_hz, sekunden=MITSCHRIFT_S, schreiber=None):
+        """schreiber: andere Mitschrift, deren Faden die Dateien mitschreibt."""
+        self.schreiber = schreiber or self
         self.ordner, self.n_max = ordner, max(1, int(round(sekunden * takt_hz)))
         self.puffer, self.n, self.faden, self.auftrag = None, 0, None, queue.Queue()
 
@@ -726,10 +776,11 @@ class Mitschrift:
 
     def sichern(self, meta):
         if not self.n: return
-        self.auftrag.put((self.puffer, self.n, dict(meta, uhr=time.time(), monotonic=time.monotonic())))
+        s = self.schreiber
+        s.auftrag.put((self.puffer, self.n, dict(meta, uhr=time.time(), monotonic=time.monotonic())))
         self.puffer, self.n = None, 0
-        if self.faden is None:
-            self.faden = threading.Thread(target=self._schreiben, daemon=True); self.faden.start()
+        if s.faden is None:
+            s.faden = threading.Thread(target=s._schreiben, daemon=True); s.faden.start()
 
     def warten(self, s):
         """Beim Programmende: höchstens s auf offene Dateien warten."""
@@ -748,7 +799,9 @@ class Mitschrift:
         m, i = min(n, self.n_max), n % self.n_max
         reihe = {s: v[:m] if n <= self.n_max else np.concatenate((v[i:], v[:i])) for s, v in puffer.items()}
         os.makedirs(self.ordner, exist_ok=True)
-        ziel = os.path.join(self.ordner, time.strftime("lauf_%Y%m%d_%H%M%S", time.localtime(meta["uhr"])) + f"_{int(meta['uhr'] * 1000) % 1000:03d}.npz")
+        ms, ziel = int(meta["uhr"] * 1000), None
+        while ziel is None or os.path.exists(ziel):        # zwei im selben Moment: nicht überschreiben
+            ziel = os.path.join(self.ordner, time.strftime("lauf_%Y%m%d_%H%M%S", time.localtime(ms // 1000)) + f"_{ms % 1000:03d}.npz"); ms += 1
         with open(ziel + ".tmp", "wb") as f:
             np.savez(f, meta=np.array(json.dumps(dict(meta, takte=n, zeilen=m), ensure_ascii=False)), **reihe)
             f.flush(); os.fsync(f.fileno())                # nach einem Sturz zieht jemand vielleicht gleich den Not-Aus
@@ -975,6 +1028,7 @@ class PiHardware:
         self.temps, self.bus_fehler = {}, 0                    # je Bein-Servo °C (alle 2 s), Busfehler seit dem Start
         self.akku_wert, self.akku_t, self.lage_wert, self.lage_t = None, 0.0, None, 0.0
         self.lage_auskunft = {"kalib": None, "achsen": None, "datei": None, "datei_stand": None}      # letzte Auskunft vor dem Laufen
+        self.stand_schlecht = 0                        # langsame Lesungen im Stand hintereinander (_stand_mitschreiben)
         self.md5, self.mit_lauf = {}, False            # Prüfsummen der Policy-Dateien; stehen im Puffer schon Takte eines Laufs?
         self.kalib_t, self.kalib_gut, self.kalib_gemerkt = -math.inf, 0, False
         self.lage_ok_t, self.lage_seit = -math.inf, None       # zuletzt gültig; erste Abfrage nach dem Verbinden
@@ -990,6 +1044,8 @@ class PiHardware:
         self.werk_lesen_t = -math.inf                              # letztes Werkstatt-„lesen“ vom Dashboard
         self.kopf_jetson = KopfVomJetson(k.get("kopf_frisch_s", 0.5))
         self.mitschrift, self.abbruch_grund = Mitschrift(pfad("mitschriften"), k["takt_hz"]), None
+        self.messung, self.mess_mit = None, Mitschrift(None, k["takt_hz"], schreiber=self.mitschrift)      # servotest.Vermessung, solange sie läuft
+        self.mess_stand, self.mess_neu, self.mess_aus = {"laeuft": False}, False, False
         sk = pfad(k["runtime_skripte"])
         if sk not in sys.path: sys.path.insert(0, sk)
 
@@ -1017,6 +1073,7 @@ class PiHardware:
 
     def bus_verwerfen(self):
         """Bus schließen, verbinden() öffnet ihn neu. Auch die Policy hält ihn: solange jemand ihn hält, bleibt der Port belegt."""
+        if self.messung is not None: self.messung.bus.schliessen(); self.messung = None
         if self.hwi is not None: vars(self.hwi).pop("get_present_positions", None)      # unsere Hülle hält die HWI in einem Ring fest
         self.hwi = self.werk = self.war = self.bus_seit = None; self.bus_folge = 0
         if self.laeufer is not None: self.laeufer.rl.hwi = None
@@ -1071,11 +1128,11 @@ class PiHardware:
                 from mini_bdx_runtime.rl_utils import LowPassActionFilter
                 from v2_rl_walk_mujoco import RLWalk
                 filt = LowPassActionFilter(k["takt_hz"], k["filter_hz"]) if k.get("filter_hz") else None
-                l = Laeufer(RLWalk, self.hwi, self.imu, self.fuesse, OnnxInfer(pfad(k["modell"]), awd=True), PolyReferenceMotion(pfad(k["polynom"])),
+                l = Laeufer(RLWalk, self.hwi, self.imu, self.fuesse, policy_sparsam(OnnxInfer(pfad(k["modell"]), awd=True), pfad(k["modell"])), PolyReferenceMotion(pfad(k["polynom"])),
                                k["action_scale"], self.hwi.duck_config.phase_frequency_factor_offset if k.get("phase_versatz") is None else k["phase_versatz"], filt, begrenzen=self._begrenzen,
                                max_rad_s=k.get("max_motor_rad_s"), takt_hz=k["takt_hz"], kopf_aktion_null=k.get("kopf_aktion_null", False),
                                frist=k.get("policy_frist_s", POLICY_FRIST_S), gleich_s=k.get("lage_gleich_s", 0.0),
-                               aktion_wie_training=k.get("aktion_wie_training", False))
+                               aktion_wie_training=k.get("aktion_wie_training", False), phase_halten=phase_halten(k))
                 self.md5 = {n: hashlib.md5(open(pfad(k[n]), "rb").read()).hexdigest() for n in ("modell", "polynom") if os.path.isfile(pfad(k[n]))}
                 try: l.vorrechnen()
                 except Exception: l.policy.beenden(); raise
@@ -1229,6 +1286,10 @@ class PiHardware:
         """Ein Werkstatt-Befehl. Bewegt nur bei stromlosen Servos und immer nur ein Gelenk. → [Antworten]."""
         op, h = m.get("op"), self.hwi
         a = lambda ok, **f: [dict({"t": "werkstatt", "op": op, "ok": ok}, **f)]
+        if self.messung is not None:
+            if op in ("lesen", "lage"): modus = "walk"      # aus dem, was die Messung schon gelesen hat
+            elif op == "stromlos": self._messung_ende("stromlos geschaltet", stromlos=True); return a(True)
+            elif op not in ("stand", "einstellungen"): return a(False, grund="Die Beinservos werden gerade vermessen")
         if isinstance(op, str) and op.startswith("lage"): return self._lage(m, op, modus, a)
         if op in ("einstellungen", "einstellungen_setzen", "neustart"): return self._einstellungen(m, op, modus, a)
         if op == "stand":
@@ -1365,6 +1426,7 @@ class PiHardware:
         if not sofort: return a(True, eigen=eigen, neu_starten=True)
         for n in neu:                                  # self.k ist dasselbe dict wie in Steuerung und Takt
             self.k[n] = eigen.get(n, vorgabe.get(n))
+            if n == "mitschrift": self.fehler.pop("Mitschrift", None); self.stand_schlecht = 0
             if n in eigen: EIGEN["werte"] = dict(EIGEN["werte"], **{n: eigen[n]})
             else: EIGEN["werte"] = {x: v for x, v in EIGEN["werte"].items() if x != n}
         print("  Schutzschalter: " + ", ".join(f"{n} {'an' if self.k[n] else 'aus'}" for n in neu), flush=True)
@@ -1532,6 +1594,7 @@ class PiHardware:
         return self.akku_wert
 
     def servo_temp_max(self, jetzt):
+        if self.messung is not None: return self.temp      # kommt dort in jedem Takt mit
         lies = getattr(getattr(self.hwi, "io", None), "read_present_temperature", None)
         einzeln = self.war == "walk"                   # beim Laufen je Takt nur ein Servo, alle zusammen dauern zu lange (1.3.22)
         if lies is None or not self.temp_lesbar or jetzt - self.temp_t < (0.2 if einzeln else 2.0): return self.temp
@@ -1610,9 +1673,11 @@ class PiHardware:
         h, k = self.hwi, self.k
         if modus == "torque_off" or not self.eingerichtet()[0]:     # zweite Schranke zur Steuerung
             self.war = None
+            if self.messung is not None: return self._messung_ende("Beine wurden stromlos", stromlos=True)
             if self.dreh or not self.werk and (not self.aus_sicher or jetzt - self.aus_t >= STROMLOS_WDH_S): self._stromlos(jetzt)
             return
         if self.werk: return                   # Werkstatt wackelt gerade ein Gelenk
+        if self.messung is not None: return self._messung_takt(h, jetzt)
         if self.neu_verbunden:
             if self.dreh: self._halten()
             self.neu_verbunden = False
@@ -1662,6 +1727,118 @@ class PiHardware:
         self.war = "stand"
         if k.get("mitschrift"): self._stand_mitschreiben(h, neu)
 
+    # ------------------------------------------------------------------ Beinservos einzeln vermessen (servotest.py)
+
+    def vermessen(self, m, jetzt, st, pct):
+        """Werkstatt-Befehl „vermessen“. tun: start | abbruch | stand. kopf: Registerblöcke der Kopfservos vom Jetson. → [Antworten]"""
+        tun, grund = m.get("tun"), None
+        if tun == "abbruch": self._messung_ende("abgebrochen")
+        elif tun == "start":
+            grund = "läuft schon" if self.messung is not None else self._messung_hindert(st, pct) or self._messung_start(m, jetzt)
+        return [self._messung_melden(grund is None, **({"abgelehnt": grund} if grund else {}))]
+
+    def _messung_melden(self, ok=True, **f):
+        s = self.mess_stand if self.messung is None else self.messung.stand(True)
+        return dict({"t": "werkstatt", "op": "vermessen", "ok": ok}, **s, **f)
+
+    def _messung_hindert(self, st, pct):
+        fuesse, grenze = self.fuesse_lesen(), _zahl_oder(self.k["akku"].get("laufen_ab_prozent"), None)
+        return ("Servo-Bus fehlt" if self.hwi is None else "Gelenke sind nicht eingerichtet" if self.gel_fehler
+                else "Er steht noch nicht in der Stehpose" if st.modus != "stand" or st.wunsch != "stand" or self.war != "stand" or self.einschalt or self.ein_phase is not None or self.neu_verbunden
+                or any(abs(self.ziel[n] - self.hwi.init_pos[n]) > 1e-3 for n in G.BEINE)
+                else "Der Sensor vorn meldet ein Hindernis" if st.stop_aktiv
+                else "Fußschalter nicht lesbar" if fuesse is None else "Beide Füße müssen in der Luft hängen" if any(fuesse)
+                else "Akku zu leer" if grenze is None or pct is not None and pct <= grenze
+                else "„Läufe mitschreiben“ ist aus" if not self.k.get("mitschrift") else None)
+
+    def _messung_start(self, m, jetzt):
+        """Servoleitung von rustypot übernehmen, die Servos halten dabei ihr Ziel. → Grund, wenn es nicht geht, sonst None."""
+        h, io, name = self.hwi, self.hwi.io, "bus"
+        if isinstance(io.bus, BeinIO): io, name = io.bus, "io"
+        setattr(io, name, None)                            # rustypot gibt die Schnittstelle erst frei, wenn niemand mehr darauf zeigt
+        try:
+            bus = servotest.ServoBus(self.k["bus_port"]); setattr(io, name, bus)
+            g = {n: tuple(map(math.degrees, self.grenzen[n])) for n in G.BEINE}
+            self.messung = servotest.Vermessung(bus, {n: h.joints[n] for n in G.BEINE}, {n: math.degrees(h.init_pos[n]) for n in G.BEINE}, g, self.k["takt_hz"])
+            kopf = m.get("kopf") if isinstance(m.get("kopf"), dict) else {}
+            try: self.messung.register.update({str(int(i)): servotest.register_lesbar(b) for i, b in kopf.items()})
+            except (TypeError, ValueError, AttributeError, KeyError): print("  Vermessung: Register der Kopfservos unlesbar", flush=True)
+        except Exception as e: self._bus_neu(); return f"Servoleitung: {type(e).__name__}: {e}"[:160]
+        print("  Vermessung der Beinservos beginnt", flush=True)
+        return None
+
+    def _bus_neu(self):
+        self.bus_verwerfen(); self._versuch("Servo-Bus", -math.inf, self._bus_oeffnen, -math.inf)      # scheitert es, versucht verbinden() es gleich wieder
+
+    def messung_pruefen(self, st, jetzt):
+        """Vor den Reflexen dieses Takts. → [Meldungen]"""
+        v = self.messung
+        if v is not None:
+            weg = st.cmd_t is None or jetzt - st.cmd_t > self.k["herzschlag_s"]
+            grund = ("Der Jetson schweigt" if weg else "STOP, Sensor vorn" if st.stop_aktiv else "ein anderer Befehl kam" if st.wunsch != "stand" or any(st.geschw_ziel)
+                     else "ein Fuß hat Boden" if v.boden_pruefen(self.fuesse_lesen()) else None)
+            if grund:
+                if st.wunsch == "walk": st.sperre = "vermessung"      # sonst liefe er aus der Teststellung los
+                self._messung_ende(grund)
+        if self.mess_aus:
+            self.mess_aus = False
+            if st.wunsch != "torque_off" and st.sperre != "sturz": st.sperre = "vermessung_aus"      # sonst schaltete der nächste „stand“ sie wieder ein
+        if not self.mess_neu: return []
+        self.mess_neu = False
+        return [self._messung_melden()]
+
+    def _messung_ende(self, grund, stromlos=False):
+        """grund None: fertig. Danach fährt ihn der gewöhnliche Stand mit stand_max_rad_s in die Stehpose, außer bei stromlos."""
+        v = self.messung
+        if v is None: return
+        if stromlos:
+            try: self._stromlos(time.monotonic())
+            except Exception as e: print("  Vermessung, Abschalten:", repr(e)[:160], flush=True)
+            self.dreh, self.ein_phase, self.aus_sicher, self.mess_aus = False, None, False, True
+        if grund and v.gelenk: v.ergebnis[v.gelenk] = grund
+        self._messung_sichern(grund); v.grund, v.gelenk = grund, None
+        self.mess_stand, self.mess_neu = v.stand(False), True
+        print(f"  Vermessung: {grund or 'fertig'}", flush=True)
+        self._bus_neu()
+        if not self.temp_lesbar: self.temps, self.temp = {}, None
+
+    def _messung_sichern(self, abbruch=None):
+        v, h = self.messung, self.hwi
+        self.mess_mit.sichern(dict(self._mitschrift_meta("stand"), art="servotest", abbruch=abbruch, gelenk=v.gelenk, ids=dict(v.ids), register=v.register, abschnitte=list(servotest.ABSCHNITTE),
+                                   akku_volt=[v.volt_vorher, self.akku_wert[0] if self.akku_wert else v.volt], temperatur=dict(v.temps), grundstellung=[float(x) for x in h.init_pos.values()]))
+
+    def _messung_takt(self, h, jetzt):
+        """Erst lesen, dann prüfen, dann schreiben: t[0] liegt direkt vor dem Lesen, t[3] direkt nach dem Schreiben."""
+        v, nan = self.messung, math.nan
+        try:
+            if v.register_takt(): return
+            if v.plan is None and v.begonnen and not v.offen: return self._messung_ende(None)
+            t0 = time.monotonic(); w = v.messen(); t1 = time.monotonic()
+            z = None
+            if w is not None:
+                vz, off = h.io.vz, h.joints_offsets
+                ist = {n: vz.get(i, 1) * w[i]["pos"] - off.get(n, 0.0) for n, i in v.ids.items()}
+                self.bein_ist = (t1, dict({n: self.kopf_jetson.ist[n] for n in G.HALS} if self.hals_jetson else {}, **ist)); self.temps, self.temp = dict(v.temps), max(v.temps.values())
+                v.volt = v.pruefen(jetzt, w, {n: math.degrees(x) for n, x in ist.items()}, {n: math.degrees(self.ziel[n]) for n in ist}, self.akku_wert[0] if self.akku_wert else None)
+                if v.volt_vorher is None: v.volt_vorher = v.volt
+                z = v.naechstes()
+                if z is None:
+                    if v.gelenk is not None and v.plan is None: v.ergebnis[v.gelenk] = "gemessen"; self._messung_sichern(); self.mess_neu = True; v.gelenk = None
+                    return
+                _, v.abschnitt, grad = z
+                soll = self._begrenzen(dict(self.ziel, **{n: math.radians(x) for n, x in grad.items()}))
+                neu = begrenze_schritt(self.ziel, soll, (self.k.get("max_motor_rad_s") or 5.24) / self.k["takt_hz"])
+                h.set_position_all(neu); self.ziel = neu
+            if v.plan is None: return
+            t3, imu, teile = time.monotonic(), getattr(self.imu, "last_imu_data", None) or {}, list(h.joints)
+            je = lambda f: [w[v.ids[n]][f] if w and n in v.ids else nan for n in teile]
+            self.mess_mit.zeile(t=[t0, t1, nan, t3, imu.get("t", nan)], obs=[nan] * 101, aktion=[nan] * 14, ziel=[self.ziel[n] for n in teile],
+                                ist=[self.bein_ist[1].get(n, nan) if w else nan for n in teile], acc_roh=imu.get("accelero_roh", [nan] * 3), lage=self.lage_wert or [nan] * 3, phase=nan, stand=4,
+                                test_gelenk=teile.index(v.gelenk), test_abschnitt=servotest.ABSCHNITTE.index(v.abschnitt), servo_strom=je("strom"), servo_last=je("last"), servo_volt=je("volt"), servo_temp=je("temp"),
+                                akku=self.akku_wert or [nan, nan])
+        except servotest.Halt as e: self._messung_ende(str(e), e.stromlos)
+        except Exception as e: self._messung_ende(f"Servoleitung: {type(e).__name__}: {e}"[:160], stromlos=True)
+
     def _mitschreiben(self, d, stand):
         if not self.k.get("mitschrift"): return
         try:
@@ -1678,7 +1855,7 @@ class PiHardware:
 
     def _mitschrift_aus(self, e):
         self.k["mitschrift"] = False                       # bis zum Neustart oder bis jemand den Schalter neu umlegt
-        self.fehler["Mitschrift"] = f"{type(e).__name__}: {e}"[:160]; print("  Mitschrift:", self.fehler["Mitschrift"], flush=True)
+        self.fehler["Mitschrift"] = (e if isinstance(e, str) else f"{type(e).__name__}: {e}")[:160]; print("  Mitschrift:", self.fehler["Mitschrift"], flush=True)
 
     def _stand_mitschreiben(self, h, ziel):
         """Starre Stehpose: Soll und Ist zeigen, wie weit die Servos unter Last nachgeben. Sonst liest das Rückenmark im Stand nicht mit."""
@@ -1686,8 +1863,17 @@ class PiHardware:
         if l is None or not l.obs_n or self.mit_lauf: return      # mit_lauf: der Lauf davor ist noch nicht gesichert
         t0, nan = time.monotonic(), math.nan
         try:
-            ist = h.get_present_positions(); t1 = time.monotonic()
-            if t1 - t0 > BEIN_LANGSAM_S: raise TimeoutError(f"Lesen im Stand dauert {1000 * (t1 - t0):.0f} ms")
+            try: ist, grund = h.get_present_positions(), None
+            except ENDE: raise
+            except Exception as e: ist, grund = None, f"{type(e).__name__}: {e}"
+            t1 = time.monotonic()
+            if grund or t1 - t0 > BEIN_LANGSAM_S:
+                self.stand_schlecht += 1
+                if self.stand_schlecht >= STAND_FOLGE or t1 - t0 > STAND_SEHR_LANGSAM_S:
+                    self._mitschrift_aus(f"Servos im Stand {self.stand_schlecht}-mal hintereinander nicht lesbar ({grund})" if grund else
+                                         f"Servos antworten im Stand zu langsam: {self.stand_schlecht}-mal hintereinander, zuletzt {1000 * (t1 - t0):.0f} ms")
+                return
+            self.stand_schlecht = 0
             imu = getattr(self.imu, "last_imu_data", None) or {}
             self.mitschrift.zeile(
                 t=[t0, t1, nan, time.monotonic(), imu.get("t", nan)], obs=[nan] * l.obs_n, aktion=[nan] * 14, ziel=[ziel[n] for n in h.joints],
@@ -1696,19 +1882,21 @@ class PiHardware:
         except ENDE: raise
         except Exception as e: self._mitschrift_aus(e)
 
+    def _mitschrift_meta(self, danach):
+        k, gel = self.k, (self.gelenke or {}).get("gelenke") or {}
+        return {
+            "md5_modell": self.md5.get("modell"), "md5_polynom": self.md5.get("polynom"), "nb_steps_in_period": getattr(getattr(self.laeufer, "prm", None), "nb_steps_in_period", None),
+            "grenzen_rad": {n: list(map(float, w)) for n, w in self.grenzen.items()},
+            "versatz_rad": {n: float(w) for n, w in getattr(self.hwi, "joints_offsets", {}).items()} if self.hwi is not None else G.versatz_rad(self.gelenke) if self.gelenke else None,
+            "richtung": {n: (gel.get(n) or {}).get("richtung", 1) for n in G.BEINE},
+            "fw": FW, "danach": danach, "abbruch": self.abbruch_grund, "modell": os.path.basename(str(k.get("modell"))), "gelenke": list(self.init_orig or ()),
+            "grundstellung": [float(v) for v in self.laeufer.rl.init_pos] if self.laeufer is not None else None,
+            "obs_aufbau": "Kreisel 3, Beschleunigung 3, Fahrbefehl 7, Stellung minus Grundstellung 14, Geschwindigkeit mal 0,05 14, letzte drei Aktionen je 14, Motorziele 14, Füße 2 (links, rechts), Phase 2",
+            "einstellungen": {n: k.get(n) for n in ("takt_hz", "kp", "kp_kopf", "kd", "action_scale", "max_motor_rad_s", "filter_hz", "kopf_aktion_null", "aktion_wie_training",
+                                                    "phase_versatz", "phase_halten", "stand_ruhig", "lage_null", "bno055_achsen", "geschw_grenzen", "anfahr_rampe", "stick_glaetten")}}
+
     def _mitschrift_ende(self, danach):
-        try:
-            k, gel = self.k, (self.gelenke or {}).get("gelenke") or {}
-            self.mitschrift.sichern({
-                "md5_modell": self.md5.get("modell"), "md5_polynom": self.md5.get("polynom"), "nb_steps_in_period": getattr(getattr(self.laeufer, "prm", None), "nb_steps_in_period", None),
-                "grenzen_rad": {n: list(map(float, w)) for n, w in self.grenzen.items()},
-                "versatz_rad": {n: float(w) for n, w in getattr(self.hwi, "joints_offsets", {}).items()} if self.hwi is not None else G.versatz_rad(self.gelenke) if self.gelenke else None,
-                "richtung": {n: (gel.get(n) or {}).get("richtung", 1) for n in G.BEINE},
-                "fw": FW, "danach": danach, "abbruch": self.abbruch_grund, "modell": os.path.basename(str(k.get("modell"))), "gelenke": list(self.init_orig or ()),
-                "grundstellung": [float(v) for v in self.laeufer.rl.init_pos] if self.laeufer is not None else None,
-                "obs_aufbau": "Kreisel 3, Beschleunigung 3, Fahrbefehl 7, Stellung minus Grundstellung 14, Geschwindigkeit mal 0,05 14, letzte drei Aktionen je 14, Motorziele 14, Füße 2 (links, rechts), Phase 2",
-                "einstellungen": {n: k.get(n) for n in ("takt_hz", "kp", "kp_kopf", "kd", "action_scale", "max_motor_rad_s", "filter_hz", "kopf_aktion_null", "aktion_wie_training",
-                                                        "phase_versatz", "lage_null", "bno055_achsen", "geschw_grenzen", "anfahr_rampe", "stick_glaetten")}})
+        try: self.mitschrift.sichern(self._mitschrift_meta(danach))
         except Exception as e: self.mitschrift.n = 0; print("  Mitschrift:", repr(e)[:160], flush=True)
         self.abbruch_grund, self.mit_lauf = None, False
 
@@ -1818,6 +2006,7 @@ class Rueckenmark:
         if nb is not None and jetzt >= nb and self.st.modus == "torque_off":
             print("Neustart auf Wunsch des Dashboards (neue Einstellungen), Servos stromlos", flush=True)
             raise SystemExit(0)                                     # systemd (Restart=always) startet das Rückenmark neu
+        for e in getattr(self.hw, "messung_pruefen", lambda s, j: [])(self.st, jetzt): self.l.senden(e)
         fertig("Nachrichten")
         ak = self.hw.akku(jetzt); fertig("Akku")
         ev = []
@@ -1854,6 +2043,7 @@ class Rueckenmark:
         if m.get("t") == "kopf":                      # 1.2.0: Stellung von Hals und Kopf vom Jetson (kein Herzschlag)
             aus = getattr(self.hw, "kopf_melden", lambda m_, j: [])(m, jetzt)
         elif m.get("t") == "werkstatt" and m.get("op") == "gesundheit": aus = [self.gesundheit()]
+        elif m.get("t") == "werkstatt" and m.get("op") == "vermessen" and hasattr(self.hw, "vermessen"): aus = self.hw.vermessen(m, jetzt, self.st, self.pct)
         elif m.get("t") == "werkstatt" and m.get("op") == "vital_schluessel":    # 1.3.17: Schlüssel für vital.json, nur über das Kabel
             aus = [{"t": "werkstatt", "op": "vital_schluessel", "ok": True, "schluessel": vital_schluessel()}]
         elif m.get("t") == "werkstatt":

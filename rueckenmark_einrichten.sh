@@ -14,7 +14,7 @@ MODELL="$HIER/modelle/BEST_WALK_ONNX_2.onnx"   # GitHub-Paket: Policy liegt dane
 # Die Policy aus rueckenmark.json („modell“) liegt hier im Ordner; das Original geht als Rückfall immer mit.
 LAUF="$HIER/$(python3 -c 'import json,os,sys; print(os.path.basename(json.load(open(sys.argv[1]))["modell"]))' "$HIER/rueckenmark.json")"
 [ "$(basename "$LAUF")" = "$(basename "$MODELL")" ] && LAUF="$MODELL"
-DATEIEN=(rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service)   # momo_gelenke.json, momo_einstellungen.json, imu_calib_data.pkl nie: kommen vom Dashboard
+DATEIEN=(rueckenmark.py stromlos.py gelenke.py lage.py servotest.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service)   # momo_gelenke.json, momo_einstellungen.json, imu_calib_data.pkl nie: kommen vom Dashboard
 VITAL="$HIER/vital.py"           # dieselbe Datei wie auf dem Jetson; auf dem Pi mit --dienst nur Grundwerte
 cd "$HIER"
 for d in "${DATEIEN[@]}"; do test -f "$d" || { echo "fehlt: $d"; exit 1; }; done
@@ -27,7 +27,7 @@ scp -q "${DATEIEN[@]}" "$VITAL" "$ZIEL:momo/rueckenmark/"
 scp -q "$MODELL" "$LAUF" "$ZIEL:momo/modelle/"
 echo "=== Prüfsummen vergleichen"
 SOLL=$(cd "$HIER" && for d in "${DATEIEN[@]}"; do md5q "$d"; done; md5q "$VITAL"; md5q "$MODELL"; md5q "$LAUF")
-IST=$(ssh "$ZIEL" 'cd ~/momo/rueckenmark && for d in rueckenmark.py stromlos.py gelenke.py lage.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service vital.py; do md5sum "$d" | cut -d" " -f1; done; md5sum ~/momo/modelle/BEST_WALK_ONNX_2.onnx | cut -d" " -f1; md5sum ~/momo/modelle/'"$(basename "$LAUF")"' | cut -d" " -f1')
+IST=$(ssh "$ZIEL" 'cd ~/momo/rueckenmark && for d in rueckenmark.py stromlos.py gelenke.py lage.py servotest.py eigene_einstellungen.py rueckenmark.json duck_config.json momo-rueckenmark.service momo-vital.service vital.py; do md5sum "$d" | cut -d" " -f1; done; md5sum ~/momo/modelle/BEST_WALK_ONNX_2.onnx | cut -d" " -f1; md5sum ~/momo/modelle/'"$(basename "$LAUF")"' | cut -d" " -f1')
 [ "$SOLL" = "$IST" ] || { echo "Prüfsummen stimmen NICHT überein:"; paste <(echo "$SOLL") <(echo "$IST"); exit 1; }
 echo "    alle $(( ${#DATEIEN[@]} + 3 )) Dateien gleich"
 echo "=== Python-Pakete für Lagesensor, Fußschalter und Akku-Messung"

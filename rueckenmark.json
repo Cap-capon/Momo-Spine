@@ -31,16 +31,16 @@
   "lage_gleich_s": 1.0,
   "lage_weg_stromlos_s": null,
   "laufen_frei": false,
-  "policy_nur_stehen": true,
-  "mitschrift": false,
-  "modell": "~/momo/modelle/momo_v1_gleich53_19M7.onnx",
+  "policy_nur_stehen": false,
+  "mitschrift": true,
+  "modell": "~/momo/modelle/momo_v1_knie31l_14M7.onnx",
   "polynom": "~/Open_Duck_Mini_Runtime/scripts/polynomial_coefficients.pkl",
   "runtime_skripte": "~/Open_Duck_Mini_Runtime/scripts",
   "duck_config": "duck_config.json",
   "action_scale": 0.25,
   "max_motor_rad_s": 5.24,
   "kopf_aktion_null": true,
-  "aktion_wie_training": false,
+  "aktion_wie_training": true,
   "filter_hz": null,
   "kp": 30,
   "kp_kopf": 8,
@@ -51,8 +51,8 @@
       0.15
     ],
     "vy": [
-      -0.11,
-      0.11
+      -0.04,
+      0.04
     ],
     "wz": [
       -1.0,
@@ -68,6 +68,8 @@
   "hochgehoben_halt": false,
   "hochgehoben_s": 0.5,
   "phase_versatz": null,
+  "phase_halten": null,
+  "stand_ruhig": false,
   "sturz_grad": 50,
   "aufrecht_grad": 20,
   "sturz_halte_s": 0.2,

@@ -6,6 +6,7 @@ Verbindung zum Jetson über die UART-Leitung (Schnittstellen-Protokoll 0.8, `doc
 | Datei | Inhalt |
 |---|---|
 | `rueckenmark.py` | das Programm (Steuerung, Reflexe, Akku, Kopf, Leitung, Laufschritt, echte Teile, Attrappe) |
+| `servotest.py` | Beinservos einzeln vermessen: Testbewegung, Abbruchgründe, eigene Servoleitung für diese Zeit |
 | `gelenke.py` | Gelenk-Datei `momo_gelenke.json` lesen und prüfen, Grenzen, Versätze (gleiches Modul auf dem Jetson) |
 | `test_gelenke.py` | Prüfung ohne Hardware: `python3 test_gelenke.py` |
 | `test_lage.py` | Prüfung Lagesensor, Einstellungen, Fahrbefehl, Auslauf: `python3 test_lage.py` |
@@ -107,7 +108,7 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
 
 `kopf_vorzeichen` (nach `servo_wackeln.py`), `bno055_achsen` (aufrecht: roll und pitch im Zustand nahe 0), `stand_pose`,
 `sturz_grad`. Gelenk-Versätze, Grenzen und Stehpose nicht mehr von Hand: Dashboard „Gelenke einrichten“ (`momo_gelenke.json`).
-- **Mitschrift der Laufpolicy (1.3.21, 18.12.2026):** Schalter `mitschrift` (ab Werk aus, gilt sofort, Werkstatt-Befehl
+- **Mitschrift der Laufpolicy (1.3.21, 18.12.2026):** Schalter `mitschrift` (ab Werk an seit 18.12.2026, 20:50, gilt sofort, Werkstatt-Befehl
   `einstellungen_setzen`). Je Takt Eingang und Ausgabe der Policy, Gelenk-Soll und -Ist, Phase, Zeiten. Ringpuffer 30 s, Datei erst nach
   dem Lauf in einem eigenen Faden: `mitschriften/lauf_JJJJMMTT_HHMMSS_mmm.npz`, höchstens 20. Aufbau in `rueckenmark.Mitschrift`, lesen mit
   `z = numpy.load(datei); json.loads(str(z["meta"]))`. vital.py gibt sie dem Jetson mit dem Schlüssel der Vitalwerte. Test: `test_mitschrift.py`.
@@ -115,4 +116,22 @@ Ohne Hardware zum Ausprobieren: `python3 rueckenmark.py --attrappe`.
   den gestörten Teilen. Dass der Chip sie später selbst nachstellt, sieht man daran nicht.
 - **Zustand `bus` (1.3.21):** false = Servoleitung weg. `mode` kann dann „stand“ melden, obwohl die Beine nicht folgen.
 - **Entlasteter Takt (1.3.22, 18.12.2026):** Strommesser und Schreiben auf die Schnittstelle in eigenen Fäden, Servotemperatur beim Laufen je Takt nur ein Servo (alle 0,2 s), `rueckenmark.json` wird für „einstellungen“ nur einmal gelesen. `gesundheit` hat neu `takt_teile_ms`: mittlere ms je Abschnitt im letzten Lauf, getrennt nach `spaet` und `sonst`.
+- **Laufpolicy auf einem Kern (1.3.28, 19.12.2026):** Die ONNX-Sitzung der Runtime nutzt alle vier Kerne, ihre Helfer warten unter Volllast auf die
+  nächste Rechnung und heizen den Pi. `policy_sparsam` ersetzt sie durch eine Sitzung mit einem Kern. Die Aktionen bleiben gleich.
+- **Mitschrift im Stand (1.3.27, 19.12.2026):** Ein einzelnes langsames Lesen (über 30 ms) wird ausgelassen. Erst nach fünf hintereinander oder einem
+  über 100 ms schaltet sich „Läufe mitschreiben“ ab, der Grund steht unter `gesundheit.fehler.Mitschrift`. Bis 1.3.26 reichte ein einziges.
+- **Schalter „Im Stand ruhig stehen“ (1.3.26, 19.12.2026):** `stand_ruhig`, ab Werk aus, im Dashboard unter „Tempo“. An = Haltephase 13, außer `phase_halten` in rueckenmark.json ist gesetzt. Umstellen nur stromlos, gilt nach dem Neustart des Rückenmarks.
+- **Schrittuhr anhalten (1.3.23, 18.12.2026):** `phase_halten` in rueckenmark.json, `null` = aus (ab Werk). Eine Zahl, z. B. 13: Ohne
+  Fahrbefehl (Betrag von vx, vy, wz höchstens 0,01) läuft die Schrittuhr bis zu dieser Phase und hält dort. Mit Fahrbefehl
+  läuft sie von dort weiter. Die Phase steht in der Mitschrift. Erst einschalten, wenn die Beschleunigungs-Grenze der Beinservos geklärt ist
+  (Zwilling: bei 10 V beim Gehen 8 statt 2 Stürze von 10). Test: `test_gelenke.py`.
 - **Mitschrift, stand 3 (1.3.21):** starre Stehpose vor oder nach einem Lauf; obs, aktion und phase sind dort NaN. Für den Vergleich nur stand 0 nehmen.
+
+- **Beinservos vermessen (1.3.24, 19.12.2026):** Werkstatt-Befehl `vermessen` mit `tun`: `start`, `abbruch` oder `stand`. `start` darf unter
+  `kopf` die Register der Kopfservos vom Jetson mitbringen. Antwort: `laeuft`, `gelenk`, `nr`, `von`, `ergebnis`, `grund`, bei einer Ablehnung
+  `ok: false` und `abgelehnt`. Nur in der Stehpose mit freien Füßen. In dieser Zeit gehört die Servoleitung `servotest.ServoBus`, weil rustypot
+  0.1.0 weder Temperatur noch Register liest und bei einem stummen Servo eine Sekunde wartet. Geschrieben werden nur Zielposition (42) und
+  Drehmoment aus (40). Klemmt ein Gelenk oder schweigt ein Servo, werden alle stromlos. Wieder an gehen sie erst nach `torque_off` und `stand`.
+  Je Gelenk eine Mitschrift: `stand` 4, dazu `test_gelenk`, `test_abschnitt`, `servo_strom`, `servo_last`, `servo_volt`, `akku` (Volt, Ampere),
+  seit 1.3.25 `servo_temp` (°C, roh). Das bewegte Gelenk meldet vereinzelt falsche Temperaturen (44, dann 61 oder 150 °C). Abbruch und
+  Anzeige nehmen darum den Median der letzten Sekunde.

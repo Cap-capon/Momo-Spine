@@ -381,6 +381,56 @@ def main():
     q_rm = open(os.path.join(HIER, "rueckenmark.py"), encoding="utf-8").read()
     check("Einstellung kommt aus rueckenmark.json, fehlt sie: aus", 'aktion_wie_training=k.get("aktion_wie_training", False)' in q_rm)
 
+    print("\nLaufpolicy auf einem Kern (1.3.28)")
+    ohne = types.SimpleNamespace(); check("Policy ohne ONNX-Sitzung bleibt, wie sie ist", R.policy_sparsam(ohne, "x") is ohne and not vars(ohne))
+    try: import onnxruntime as ort
+    except ImportError: print("  übersprungen: onnxruntime fehlt")
+    else:
+        netz = os.path.join(HIER, os.path.basename(R.lade_konfig(os.path.join(HIER, "rueckenmark.json"))["modell"]))
+        alt = ort.InferenceSession(netz, providers=["CPUExecutionProvider"]); p = R.policy_sparsam(types.SimpleNamespace(ort_session=alt), netz)
+        zufall = np.random.default_rng(1).normal(0, 1, (200, 101)).astype(np.float32); aus = lambda s: np.array([s.run(None, {"obs": x[None]})[0][0] for x in zufall])
+        check("andere Sitzung, gleiche Aktionen", p.ort_session is not alt and p.ort_session.get_session_options().intra_op_num_threads == 1 and np.abs(aus(alt) - aus(p.ort_session)).max() < 1e-5,
+              np.abs(aus(alt) - aus(p.ort_session)).max())
+        p = R.policy_sparsam(types.SimpleNamespace(ort_session=alt), "/gibt/es/nicht.onnx"); check("lässt sich nicht laden: alte Sitzung bleibt", p.ort_session is alt)
+    check("wird beim Laden benutzt", "policy_sparsam(OnnxInfer(" in q_rm)
+
+    print("\nSchrittuhr ohne Fahrbefehl anhalten (phase_halten)")
+
+    def uhr(befehle, versatz=0.0, pol=None, l=None, **mehr):
+        """→ (Läufer, Phase nach jedem Takt, Phasenwerte in der Beobachtung)."""
+        gesehen = []
+
+        class RLu:
+            def get_obs(s): gesehen.append(tuple(float(x) for x in s.imitation_phase)); return np.array([0, 0, 0, 0, 0, 9.81])
+        if l is None: l = R.Laeufer(RLu, hwi, object(), object(), pol or Pol(), types.SimpleNamespace(nb_steps_in_period=27), 0.25, versatz, begrenzen=hw._begrenzen, **mehr)
+        phasen = []
+        for b in befehle: l.rechnen(list(b) + [0.1, 0.1, 0.1, 0.1]); phasen.append(float(l.rl.imitation_i))
+        return l, phasen, gesehen
+    ruhe, vor, w13 = (0.0, 0.0, 0.0), (0.05, 0.0, 0.0), (math.cos(13 / 27 * 2 * math.pi), math.sin(13 / 27 * 2 * math.pi))
+    _, p, g = uhr([ruhe] * 60)
+    check("ab Werk aus: Uhr läuft auch im Stehen, beginnt wie bisher", p == [float(i % 27) for i in range(1, 61)] and g[0] == (0.0, 0.0), p[:30])
+    l, p, g = uhr([ruhe] * 60, phase_halten=13)
+    check("an, ohne Fahrbefehl: läuft bis 13 und bleibt dort, auch in der Beobachtung", p[:13] == [float(i) for i in range(1, 14)] and set(p[12:]) == {13.0}
+          and g[0] == (0.0, 0.0) and all(np.allclose(x, w13) for x in g[13:]), (p[:15], g[12:15]))
+    _, p, _ = uhr([vor] * 5, l=l)
+    check("Fahrbefehl: läuft ab 13 weiter", p == [14.0, 15.0, 16.0, 17.0, 18.0], p)
+    _, p, _ = uhr([ruhe] * 40, l=l)
+    check("Befehl wieder 0: läuft die Periode zu Ende bis 13 und bleibt dort", p[:22] == [float(i % 27) for i in range(19, 41)] and set(p[21:]) == {13.0}, p)
+    l.zuruecksetzen(); _, p, _ = uhr([vor] * 3, l=l)
+    check("Start mit Fahrbefehl: wie im Training ab 0", p == [1.0, 2.0, 3.0], p)
+    _, p, _ = uhr([vor] * 40, phase_halten=13)
+    check("mit Fahrbefehl hält sie bei 13 nicht an", p == [float(i % 27) for i in range(1, 41)], p)
+    check("Drehen und Seitwärts sind auch Fahrbefehle, 0,01 noch nicht", uhr([ruhe] * 20 + [(0, 0, 0.05)], phase_halten=13)[1][-2:] == [13.0, 14.0]
+          and uhr([ruhe] * 20 + [(0, -0.05, 0)], phase_halten=13)[1][-2:] == [13.0, 14.0] and uhr([(0.01, 0, 0)] * 20, phase_halten=13)[1][-2:] == [13.0, 13.0])
+    _, p, _ = uhr([vor] * 3 + [ruhe] * 60, versatz=0.3, phase_halten=13)
+    check("krumme Schrittweite trifft die Haltephase genau", p[-1] == 13.0 and max(p) <= 13.0, p)
+    _, p, _ = uhr([ruhe] * 60, phase_halten=0)
+    check("Haltephase 0 ist nicht dasselbe wie aus", set(p) == {0.0}, p)
+    check("rueckenmark.json: ab Werk aus, der Wert kommt dort her", R.lade_konfig(os.path.join(HIER, "rueckenmark.json"))["phase_halten"] is None
+          and "phase_halten=phase_halten(k)" in q_rm)
+    check("Schalter im Dashboard: aus = keine Haltephase, an = 13, eine Zahl in rueckenmark.json geht vor", [R.phase_halten(x) for x in ({}, {"stand_ruhig": False}, {"stand_ruhig": True},
+          {"phase_halten": 0, "stand_ruhig": True}, {"phase_halten": None, "stand_ruhig": True})] == [None, None, 13, 0, 13] and R.lade_konfig(os.path.join(HIER, "rueckenmark.json"))["stand_ruhig"] is False)
+
     print("\nGelenk-Datei nur bei stromlosen Servos neu lesen")
     hw.anwenden("stand", (0, 0, 0), (0, 0, 0, 0), t + 0.2)
     G.speichern(datei, gueltig({"right_knee": 9.0})); os.utime(datei, (2, 2)); hw.gelenke_laden()

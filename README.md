@@ -2,6 +2,16 @@
 
 **Deutsch** · [English](#english) (English version below)
 
+> **Neu am 19.12.2026, Rückenmark 1.3.28:**
+> - **Im Stand ruhig stehen:** neuer Schalter auf der Seite „Bewegung“, ab Werk aus. Momo macht beim Balancieren dann keine
+>   Schrittbewegung mehr. An Momo geprüft, im Ständer und frei am Boden.
+> - **Servos vermessen:** Beine, Kopf, Arme und Antennen einzeln messen. Beine, Kopf und Antennen sind an Momo gemessen. Bei den
+>   Armen kann die Messung wegen eines einzelnen falschen Spannungswerts abbrechen, daran arbeiten wir.
+> - **Antennen** lassen sich auf der Seite „Gelenke“ einrichten wie alle anderen Gelenke.
+> - Das Laufmodell rechnet auf einem Kern statt auf allen. Das soll den Raspberry Pi kühler halten, am Pi ist das noch nicht gemessen.
+> - **Gehen klappt noch nicht.** Beim ersten Versuch hob Momo die Füße kaum und kippte nach vorn. „Laufen erlauben“ ist ab Werk aus,
+>   lass es aus, bis ein neues Laufmodell da ist.
+
 > **Update auf Rückenmark 1.3.22, bitte einspielen.** Betroffen sind alle, die Version 1.3.18 oder 1.3.19 auf dem Pi haben.
 >
 > Momo ist unser erster Roboter und gehört längst zur Familie. Wir bauen und testen ihn weiter, und was wir dabei finden, geben wir
@@ -40,8 +50,8 @@ Voraussetzungen: Raspberry Pi Zero 2 W(H), Adafruit BNO055, Fußschalter, INA226
 **Stand:** Laufen ist ab Werk aus. Momo ist schwerer als das Original; eine eigene Laufpolicy für Momo entsteht in
 [Momo-Studio](https://github.com/Cap-capon/Momo-Studio) und ist noch nicht dabei.
 
-**Stehmodell gleich53 (17.12.2026):** `momo_v1_gleich53_19M7.onnx` ist in `rueckenmark.json` eingetragen (`policy_nur_stehen: true`).
-Es ist nur zum Stehen und Balancieren gedacht, nicht zum Gehen, und **am echten Momo noch nicht bestätigt**. Erst nach dem Stehtest am Gerät gilt es als geprüft.
+**Modell knie31l (19.12.2026):** `momo_v1_knie31l_14M7.onnx` ist in `rueckenmark.json` eingetragen. Balancieren ist an Momo geprüft,
+30 Sekunden frei am Boden, dabei leicht nach vorn geneigt. **Gehen kann er damit am echten Roboter nicht**, er kippt nach vorn.
 
 ## Was nicht dabei ist
 
@@ -151,6 +161,16 @@ Aufbau, Hardware, Videos, Anleitungen und Mitmachen: [Momo-Hardware](https://git
 <a id="english"></a>
 ## Momo-Spine (English)
 
+> **New on 19 Dec 2026, spine 1.3.28:**
+> - **Stand still:** new switch "Im Stand ruhig stehen" on the "Bewegung" page, off by default. Momo then stops stepping while he
+>   balances. Tested on Momo, in the stand and free on the floor.
+> - **Servo measurement:** measure legs, head, arms and antennas one by one. Legs, head and antennas have been measured on Momo. The arm
+>   measurement can abort because of a single wrong voltage reading, we are working on it.
+> - **Antennas** are set up on the "Gelenke" page like every other joint.
+> - The walking model now runs on one core instead of all of them. This should keep the Raspberry Pi cooler, we have not measured it on the Pi yet.
+> - **Walking does not work yet.** On the first attempt Momo barely lifted his feet and tipped forward. "Laufen erlauben" (allow walking)
+>   is off by default, leave it off until there is a new walking model.
+
 > **Please update to spine 1.3.22.** This concerns everyone running version 1.3.18 or 1.3.19 on the Pi.
 >
 > Momo is our first robot and has long been part of the family. We keep building and testing, and we share what we find here. This
@@ -190,8 +210,8 @@ Requirements: Raspberry Pi Zero 2 W(H), Adafruit BNO055, foot switches, INA226, 
 **Status:** walking is disabled by default. Momo is heavier than the original; Momo's own walking policy is being trained in
 Momo-Studio and is not included yet.
 
-**Standing model gleich53 (17 Dec 2026):** `momo_v1_gleich53_19M7.onnx` is set in `rueckenmark.json` (`policy_nur_stehen: true`).
-It is for standing and balancing only, not walking, and **not yet confirmed on the real robot**. It counts as tested only after the standing test on the device.
+**Model knie31l (19 Dec 2026):** `momo_v1_knie31l_14M7.onnx` is set in `rueckenmark.json`. Balancing is tested on Momo, 30 seconds
+free on the floor, leaning slightly forward. **He cannot walk with it on the real robot**, he tips forward.
 
 ### Not included
 
